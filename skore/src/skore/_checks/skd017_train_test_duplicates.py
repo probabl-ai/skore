@@ -11,7 +11,7 @@ from skore._checks.utils import (
     get_report_X,
     get_report_y,
 )
-from skore._utils.dataframe import _disambiguate_target_columns
+from skore._utils.dataframe import _align_frame_backend, _disambiguate_target_columns
 
 if TYPE_CHECKING:
     from skore._reports.base import _BaseReport
@@ -41,7 +41,7 @@ class CheckTrainTestDuplicates(Check):
         y = nw.from_native(get_report_y(report, data_source="both"), allow_series=True)
         if isinstance(y, nw.Series):
             y = y.to_frame()
-        y = _disambiguate_target_columns(X, y)
+        y = _disambiguate_target_columns(X, _align_frame_backend(y, X))
         data = nw.concat([X, y], how="horizontal")
 
         try:

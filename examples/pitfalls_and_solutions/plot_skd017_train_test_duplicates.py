@@ -25,187 +25,150 @@ Mitigations from the :ref:`automated_checks` user guide, shown below:
 # Build a dataset with duplicate rows
 # ===================================
 #
-# We use the breast cancer dataset shipped with scikit-learn: 569 tumors
-# described by numerical measurements, where the target marks whether the tumor
-# is malignant or benign. It has no duplicate rows on its own, so to demonstrate
-# the pitfall we duplicate a random subset of the rows (sampled without
-# replacement), mimicking a dataset where some records were recorded twice.
+# We use the California housing dataset: 20,640 census blocks described by
+# income, house age, and location, where the target is the median house value.
+# It has no duplicate rows on its own, so to demonstrate the pitfall we append
+# a same-sized sample drawn with replacement.
 
-import numpy as np
 import pandas as pd
-from sklearn.datasets import load_breast_cancer
+from sklearn.datasets import fetch_california_housing
 
-dataset = load_breast_cancer(as_frame=True)
-df = dataset.data.assign(target=dataset.target)
+df = fetch_california_housing(as_frame=True).frame
+df = pd.concat([df, df.sample(frac=1, replace=True, random_state=0)], ignore_index=True)
+X, y = df.drop(columns="MedHouseVal"), df["MedHouseVal"]
 
-rng = np.random.default_rng(0)
-duplicated_rows = rng.choice(df.index, size=len(df) // 2, replace=False)
-df = (
-    pd.concat([df, df.loc[duplicated_rows]], ignore_index=True)
-    .sample(frac=1.0, random_state=0)
-    .reset_index(drop=True)
+print(
+    f"{df.duplicated(keep=False).mean():.1%} of the rows are duplicates of another row."
 )
-
-y = df["target"]
-X = df.drop(columns="target")
-
-duplicate_share = X.duplicated(keep=False).mean()
-print(f"{duplicate_share:.1%} of the rows are duplicates of another row.")
-
-# %%
-# A plain shuffle split sends identical rows to both sides. We can see it
-# directly: split the row indices and count how many rows in the test set have
-# an exact twin among the training rows.
-
-from sklearn.model_selection import train_test_split
-
-train_idx, test_idx = train_test_split(X.index, test_size=0.25, random_state=0)
-train_rows = X.loc[train_idx]
-leaked = X.loc[test_idx].apply(tuple, axis=1).isin(train_rows.apply(tuple, axis=1))
-print(f"{leaked.mean():.1%} of the test rows also appear in the training set.")
 
 # %%
 # Trigger SKD017 - split without de-duplication
 # =============================================
 #
-# We fit a tabular classifier with a plain random train/test split. Because of
-# the duplicates, the same rows land on both sides of the split.
+# We fit a random forest with a plain 5-fold split. Because of the duplicates,
+# the same blocks land on both sides of the split.
 
-from skore import TrainTestSplit, evaluate
-from skrub import tabular_pipeline
+from sklearn.ensemble import RandomForestRegressor
+from skore import evaluate
 
-report = evaluate(
-    tabular_pipeline("classifier"),
-    X=X,
-    y=y,
-    splitter=TrainTestSplit(random_state=0),
-)
+forest = RandomForestRegressor(random_state=0)
+
+report = evaluate(forest, X=X, y=y, splitter=5)
 report
 
 # %%
+# Because of the duplication, these test scores must be too optimistic. Below,
+# we will see what a more honest evaluation looks like.
+#
 # SKD017 reports how many rows are duplicates of another row in the full
 # dataset.
 
 report.checks.summarize()
 
 # %%
-# Because of the duplication, these test scores must be too optimistic. Below,
-# we will see what a more honest evaluation looks like.
-
-report.metrics.summarize(data_source="test").frame()
-
-# %%
 # Fix 1 - de-duplicate before splitting
 # =====================================
 #
 # If the duplicates are not legitimate, drop them so every row is unique, then
-# evaluate again. This is the right fix when repeated rows are an artifact of
-# data collection rather than something the real world produces.
+# evaluate again. The folds are shuffled: this table is stored in census order,
+# so an unshuffled split would score a slice of the state rather than a sample
+# of blocks.
 
-mask = ~X.duplicated()
-X_unique = X[mask].reset_index(drop=True)
-y_unique = y[mask].reset_index(drop=True)
+unique = df.drop_duplicates()
 
-print(f"Rows before de-duplication: {len(X)}")
-print(f"Rows after de-duplication:  {len(X_unique)}")
+print(f"Rows before de-duplication: {len(df)}")
+print(f"Rows after de-duplication:  {len(unique)}")
+
+from sklearn.model_selection import KFold
 
 report_unique = evaluate(
-    tabular_pipeline("classifier"),
-    X=X_unique,
-    y=y_unique,
-    splitter=TrainTestSplit(random_state=0),
+    forest,
+    X=unique.drop(columns="MedHouseVal"),
+    y=unique["MedHouseVal"],
+    splitter=KFold(5, shuffle=True, random_state=0),
 )
 report_unique
 
 # %%
+# The new test score is lower and more honest: it is computed on blocks the
+# forest has never seen.
+#
 # SKD017 is gone: there are no more duplicate rows to leak across the split.
 
 report_unique.checks.summarize()
 
 # %%
-# The test scores drop to a more honest level, computed on rows the model has
-# never seen.
-
-report_unique.metrics.summarize(data_source="test").frame()
-
-# %%
 # Fix 2 - keep duplicates but group them
 # ======================================
 #
-# If the duplicates are legitimate and you want to keep every observation, the
-# splitter must keep all copies of a row on the same side of the split. Real
-# datasets do not come with a group identifier, so we write a custom splitter
-# that builds the groups itself by hashing each row: identical rows get the same
-# hash, hence the same group. It then delegates to
-# :class:`~sklearn.model_selection.GroupShuffleSplit`.
+# To keep legitimate duplicates, every copy of a row has to fall in the same
+# fold. This splitter hashes each row, target included, and delegates to
+# :class:`~sklearn.model_selection.GroupKFold`.
 
-from sklearn.model_selection import GroupShuffleSplit
+import numpy as np
+from sklearn.model_selection import GroupKFold
 
 
-class DuplicateGroupShuffleSplit(GroupShuffleSplit):
-    """Shuffle split that keeps identical rows on the same side of the split."""
+class DuplicateGroupKFold(GroupKFold):
+    """5-fold split that keeps identical rows in the same fold."""
 
-    def split(self, X, y=None, groups=None):
-        groups = pd.util.hash_pandas_object(X, index=False)
-        return super().split(X, y, groups)
+    def split(self, X, y, groups=None):
+        rows = pd.concat(
+            [X, pd.Series(np.asarray(y), index=X.index, name="__target__")], axis=1
+        )
+        return super().split(X, y, pd.util.hash_pandas_object(rows, index=False))
 
 
-grouped_split = DuplicateGroupShuffleSplit(n_splits=1, test_size=0.25, random_state=0)
-report_grouped = evaluate(
-    tabular_pipeline("classifier"),
-    X=X,
-    y=y,
-    splitter=grouped_split.split(X, y),
-)
+report_grouped = evaluate(forest, X=X, y=y, splitter=DuplicateGroupKFold(5))
 report_grouped
 
 # %%
+# Identical rows stay in the same fold, so the leak is gone and the test score
+# drops. The forest is no longer graded on blocks it memorized.
+#
 # SKD017 still flags the duplicates, since they really are in the dataset.
 
 report_grouped.checks.summarize()
-
-# %%
-# However, the test scores are back to an honest level because no copy crosses
-# the split.
-
-report_grouped.metrics.summarize(data_source="test").frame()
 
 # %%
 # Fix 3 - de-duplicate and use sample weights
 # ===========================================
 #
 # Another option for legitimate duplicates is to collapse identical rows into a
-# single row and weight it by how many times it occurred. The model sees each
-# distinct row once, with a weight that preserves its importance, and no row can
-# leak across the split.
+# single row and weight it by how many times it occurred. The forest sees each
+# distinct block once, with a weight that preserves its importance, and no row
+# can leak across the split.
 
-weighted = (
-    X.assign(target=y.to_numpy()).value_counts(dropna=False).reset_index(name="weight")
+weighted = df.value_counts(dropna=False).reset_index(name="weight")
+
+print(
+    f"Distinct rows: {len(weighted)}  "
+    f"(weight min {weighted['weight'].min()}, max {weighted['weight'].max()})"
 )
-X_weighted = weighted[X.columns]
-y_weighted = weighted["target"]
-sample_weight = weighted["weight"].to_numpy()
-
-print(f"Distinct rows: {len(X_weighted)}  (total weight: {sample_weight.sum()})")
 
 # %%
-# We split the distinct rows, fit with the per-row weights, and evaluate the
-# already fitted model on the held-out rows.
+# A skrub learner passes the weight into ``fit`` and lets
+# :func:`~skore.evaluate` do the split. The weight stays in the table marked as
+# ``X`` so each fold subsets it with the rows, then it is forwarded as
+# ``sample_weight`` and dropped from the features.
 
-X_train, X_test, y_train, y_test, w_train, w_test = train_test_split(
-    X_weighted,
-    y_weighted,
-    sample_weight,
-    test_size=0.25,
-    random_state=0,
-    stratify=y_weighted,
+import skrub
+
+data = skrub.var("data")
+features = data.drop(columns=["MedHouseVal"]).skb.mark_as_X()
+target = data["MedHouseVal"].skb.mark_as_y()
+learner = (
+    features.drop(columns=["weight"])
+    .skb.apply(
+        forest,
+        y=target,
+        fit_kwargs={"sample_weight": features["weight"]},
+    )
+    .skb.make_learner()
 )
 
-model = tabular_pipeline("classifier")
-model.fit(X_train, y_train, histgradientboostingclassifier__sample_weight=w_train)
-
-report_weighted = evaluate(model, X_test, y_test, splitter="prefit")
-report_weighted.metrics.summarize(data_source="test").frame()
+report_weighted = evaluate(learner, data={"data": weighted}, splitter=5)
+report_weighted
 
 # %%
 # Conclusion
