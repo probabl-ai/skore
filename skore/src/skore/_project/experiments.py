@@ -373,6 +373,12 @@ class Experiment:
                 "run() requires the backlog or a running experiment."
             )
         current = self.start() if self.status == "backlog" else self
+        stored = current._project.experiments.get(current.id)
+        if stored.version != current.version:
+            raise JournalConflictError(
+                f"Experiment {current.stem!r} changed since it was read.",
+                current=stored._row,
+            )
         try:
             report = evaluate(estimator, X, y, **evaluate_kwargs)
             if not isinstance(report, EstimatorReport | CrossValidationReport):

@@ -158,6 +158,22 @@ def test_start_on_a_running_row_conflicts(tmp_path):
         running.start()
 
 
+def test_stale_run_stores_no_second_report(tmp_path):
+    """A second run from the handle that already finished stores no report."""
+    project = _project(tmp_path)
+    experiment = create_experiment(project, "stem", "question", status="backlog")
+    running = experiment.start()
+    X, y = _data()
+    running.run(Ridge(random_state=0), X, y)
+
+    with pytest.raises(JournalConflictError) as caught:
+        running.run(Ridge(random_state=1), X, y)
+
+    assert caught.value.current["status"] == "history"
+    assert len(project.summarize().frame()) == 1
+    assert project.get(experiment.id).estimator_.random_state == 0
+
+
 def test_stale_plan_and_promote_conflict(tmp_path):
     """A write from a stale handle conflicts with the stored row."""
     project = _project(tmp_path)
