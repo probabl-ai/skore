@@ -559,7 +559,6 @@ class Project:
     def update_experiment(
         self,
         row: ExperimentRow,
-        version: int,
         *,
         on_same_status: OnSameStatus = "write",
     ) -> ExperimentRow:
@@ -570,8 +569,6 @@ class Project:
         row : ExperimentRow
             The row to store. ``created_at`` is kept from the stored row, and
             ``version`` is incremented.
-        version : int
-            The version this write is based on.
         on_same_status : {"noop", "conflict", "write"}, default="write"
             What to do when the stored status is already ``row["status"]``.
             ``"noop"`` returns the stored row, ``"conflict"`` rejects the write,
@@ -594,7 +591,7 @@ class Project:
                         f"Experiment {row['stem']!r} is already {stored['status']}.",
                         current=stored,
                     )
-            if stored["version"] != version:
+            if stored["version"] != row["version"]:
                 raise JournalConflictError(
                     f"Experiment {row['stem']!r} changed since it was read.",
                     current=stored,

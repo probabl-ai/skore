@@ -30,7 +30,6 @@ class ProjectBackend(Protocol):
     def update_experiment(
         self,
         row: ExperimentRow,
-        version: int,
         *,
         on_same_status: OnSameStatus = "write",
     ) -> ExperimentRow: ...

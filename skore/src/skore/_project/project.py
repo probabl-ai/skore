@@ -309,7 +309,6 @@ class Project:
         normalized = _normalize_row(row)
         stored = self.__project.update_experiment(
             normalized,
-            normalized["version"],
             on_same_status=on_same_status,
         )
         return Experiment(self, _normalize_row(stored))
