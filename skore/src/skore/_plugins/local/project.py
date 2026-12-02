@@ -16,9 +16,13 @@ import pandas as pd
 from filelock import FileLock
 
 from skore import CrossValidationReport, EstimatorReport
-from skore._project.experiments import JournalConflictError, _transition_allowed
+from skore._project.experiments import (
+    ExperimentRow,
+    JournalConflictError,
+    OnSameStatus,
+    _transition_allowed,
+)
 from skore._project.git import git_repo_root
-from skore._project.types import ExperimentRow, OnSameStatus
 from skore._utils.cache_key import deep_key_sanitize
 
 

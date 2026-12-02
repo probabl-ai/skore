@@ -59,10 +59,7 @@ Experiments
 ^^^^^^^^^^^
 
 An experiment is one unit of work on a project: an idea, a backlog item, or a
-finished run. :func:`agent.create_experiment` appends a unit and returns a
-handle. Writes on that handle send the version it was read from. A write based
-on a stale version raises :class:`JournalConflictError`, whose ``current``
-attribute is the unit as stored now.
+finished run.
 
 .. autosummary::
    :toctree: api/

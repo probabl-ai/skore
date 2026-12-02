@@ -23,7 +23,7 @@ from skore._plugins.hub.exception import ForbiddenException, NotFoundException
 from skore._plugins.hub.json import dumps
 
 if TYPE_CHECKING:
-    from skore._project.types import ExperimentRow, OnSameStatus
+    from skore._project.experiments import ExperimentRow, OnSameStatus
 
     P = ParamSpec("P")
     R = TypeVar("R")

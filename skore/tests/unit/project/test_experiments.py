@@ -1,9 +1,7 @@
 """Lifecycle, conflicts, and local storage of project experiments."""
 
-import json
 import os
-import subprocess
-import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from tempfile import mkstemp
 
@@ -11,28 +9,10 @@ import pytest
 from sklearn.datasets import make_regression
 from sklearn.linear_model import Ridge
 
-from skore import Project
+from skore import Project, evaluate
+from skore._project import experiments
 from skore._project.experiments import JournalConflictError
 from skore.agent import create_experiment
-
-_CHILD = """
-import json
-import sys
-
-from skore import Project
-from skore._project.experiments import JournalConflictError
-
-workspace, name, payload = sys.argv[1:]
-project = Project(name=name, mode="local", workspace=workspace)
-row = json.loads(payload)
-row["status"] = "running"
-try:
-    project._update_experiment(row, on_same_status="conflict")
-except JournalConflictError:
-    print("conflict")
-else:
-    print("ok")
-"""
 
 
 def _project(tmp_path: Path) -> Project:
@@ -257,10 +237,7 @@ def test_blank_fields_and_unknown_status(tmp_path):
 
 def test_failed_run_releases_only_a_row_it_started(tmp_path, monkeypatch):
     """A failed run releases the row only when that run started it."""
-    import importlib
-
-    evaluate_module = importlib.import_module("skore._dispatch.evaluate")
-    real_evaluate = evaluate_module.evaluate
+    real_evaluate = experiments.evaluate
     project = _project(tmp_path)
     backlog = create_experiment(project, "backlog", "question", status="backlog")
     running = create_experiment(
@@ -270,7 +247,7 @@ def test_failed_run_releases_only_a_row_it_started(tmp_path, monkeypatch):
     def fail(*args, **kwargs):
         raise RuntimeError("evaluate failed")
 
-    monkeypatch.setattr(evaluate_module, "evaluate", fail)
+    monkeypatch.setattr(experiments, "evaluate", fail)
     with pytest.raises(RuntimeError, match="evaluate failed"):
         backlog.run(Ridge(), *_data())
     assert project.experiments.get(backlog.id).status == "backlog"
@@ -280,7 +257,7 @@ def test_failed_run_releases_only_a_row_it_started(tmp_path, monkeypatch):
     assert project.experiments.get(running.id).status == "running"
 
     monkeypatch.setattr(
-        evaluate_module,
+        experiments,
         "evaluate",
         lambda *args, **kwargs: real_evaluate(Ridge(random_state=0), *_data()),
     )
@@ -294,7 +271,7 @@ def test_failed_run_releases_only_a_row_it_started(tmp_path, monkeypatch):
         fresh.run(Ridge(), *_data())
     assert project.experiments.get(fresh.id).status == "backlog"
 
-    monkeypatch.setattr(evaluate_module, "evaluate", lambda *args, **kwargs: "nope")
+    monkeypatch.setattr(experiments, "evaluate", lambda *args, **kwargs: "nope")
     typed = create_experiment(project, "typed", "question", status="backlog")
     with pytest.raises(TypeError):
         typed.run(Ridge(), *_data())
@@ -303,8 +280,6 @@ def test_failed_run_releases_only_a_row_it_started(tmp_path, monkeypatch):
 
 def test_put_creates_no_experiments(tmp_path):
     """Storing a report does not create an experiment."""
-    from skore import evaluate
-
     project = _project(tmp_path)
     project.put("report", evaluate(Ridge(random_state=0), *_data()))
     assert project.experiments.frame.empty
@@ -337,24 +312,22 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
 
 
 def test_concurrent_start(tmp_path):
-    """Two processes starting one row produce one success and one conflict."""
+    """Two concurrent starts of one row produce one success and one conflict."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "stem", "question", status="backlog")
-    payload = json.dumps(experiment._row)
-    processes = [
-        subprocess.Popen(
-            [sys.executable, "-c", _CHILD, str(tmp_path), project.name, payload],
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-        )
-        for _ in range(2)
-    ]
-    outputs = []
-    for process in processes:
-        stdout, stderr = process.communicate()
-        assert process.returncode == 0, stderr
-        outputs.append(stdout.strip().splitlines()[-1])
+
+    def start():
+        try:
+            project._update_experiment(
+                {**experiment._row, "status": "running"}, on_same_status="conflict"
+            )
+        except JournalConflictError:
+            return "conflict"
+        return "ok"
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(start) for _ in range(2)]
+        outputs = [future.result() for future in futures]
     assert sorted(outputs) == ["conflict", "ok"]
     stored = project.experiments.get(experiment.id)
     assert stored.status == "running"

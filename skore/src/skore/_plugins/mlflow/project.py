@@ -31,7 +31,7 @@ from sklearn.base import BaseEstimator
 
 from skore import CrossValidationReport, EstimatorReport
 from skore._plugins.serde import externalize, internalize
-from skore._project.types import ExperimentRow, OnSameStatus
+from skore._project.experiments import ExperimentRow, OnSameStatus
 
 from .reports import (
     Artifact,

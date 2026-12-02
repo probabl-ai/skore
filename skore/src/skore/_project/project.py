@@ -9,10 +9,16 @@ from pandas import DataFrame, Index, MultiIndex, RangeIndex
 
 from skore._project import plugin
 from skore._project.dependencies import assert_optional_dependencies_installed
-from skore._project.experiments import Experiment, Experiments, _normalize_row
+from skore._project.experiments import (
+    Experiment,
+    ExperimentRow,
+    Experiments,
+    OnSameStatus,
+    _normalize_row,
+)
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
-from skore._project.types import ExperimentRow, OnSameStatus, ProjectMode
+from skore._project.types import ProjectMode
 
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport

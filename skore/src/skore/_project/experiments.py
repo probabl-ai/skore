@@ -2,15 +2,36 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any
+from typing import TYPE_CHECKING, Any, Literal, TypedDict
 
 from pandas import DataFrame
 
-from skore._project.types import ExperimentRow, ExperimentStatus
+from skore import CrossValidationReport, EstimatorReport, evaluate
 
 if TYPE_CHECKING:
-    from skore import CrossValidationReport, EstimatorReport
     from skore._project.project import Project
+
+ExperimentStatus = Literal[
+    "aside", "discarded", "backlog", "running", "history", "abandoned"
+]
+OnSameStatus = Literal["noop", "conflict", "write"]
+
+
+class ExperimentRow(TypedDict):
+    """One stored experiment."""
+
+    id: str
+    stem: str
+    status: ExperimentStatus
+    question: str
+    plan: str | None
+    source_id: str | None
+    check_code: str | None
+    abandon_reason: str | None
+    version: int
+    created_at: str
+    updated_at: str
+
 
 EXPERIMENT_COLUMNS = (
     "id",
@@ -356,9 +377,6 @@ class Experiment:
             )
         current = self.start() if self.status == "backlog" else self
         try:
-            from skore import CrossValidationReport, EstimatorReport
-            from skore._dispatch.evaluate import evaluate
-
             report = evaluate(estimator, X, y, **evaluate_kwargs)
             if not isinstance(report, EstimatorReport | CrossValidationReport):
                 raise TypeError("run() stores an estimator or cross-validation report.")
