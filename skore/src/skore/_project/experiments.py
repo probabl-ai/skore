@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
 
 from pandas import DataFrame
 
@@ -46,9 +46,6 @@ EXPERIMENT_COLUMNS = (
     "created_at",
     "updated_at",
 )
-STATUSES = frozenset(
-    {"aside", "discarded", "backlog", "running", "history", "abandoned"}
-)
 TRIAGE_STATUSES = frozenset({"aside", "discarded"})
 PLAN_STATUSES = frozenset({"aside", "backlog", "running"})
 RUN_STATUSES = frozenset({"backlog", "running"})
@@ -60,7 +57,6 @@ _TRANSITIONS = frozenset(
         ("backlog", "running"),
         ("running", "backlog"),
         ("running", "abandoned"),
-        ("backlog", "history"),
         ("running", "history"),
     }
 )
@@ -80,9 +76,10 @@ def _none_if_blank(value: str | None) -> str | None:
 def _normalize_row(row: ExperimentRow | dict[str, Any]) -> ExperimentRow:
     """Return the row in stored form, with text stripped and blanks as None."""
     status = row["status"]
-    if status not in STATUSES:
+    if status not in get_args(ExperimentStatus):
         raise ValueError(
-            f"Unknown experiment status {status!r}. Expected one of {sorted(STATUSES)}."
+            f"Unknown experiment status {status!r}. Expected one of "
+            f"{sorted(get_args(ExperimentStatus))}."
         )
     stem = str(row["stem"]).strip()
     question = str(row["question"]).strip()
