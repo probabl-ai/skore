@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 import rich_click as click
 from rich.table import Table
 
@@ -73,7 +75,7 @@ def generate(
     workspace: str,
     name: str | None,
     login_timeout: int,
-    expires: str,
+    expires: Literal["1", "3", "6", "never"],
     force: bool,
 ) -> None:
     """Mint a workspace-scoped Hub API key and store it locally."""

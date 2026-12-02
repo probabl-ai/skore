@@ -21,8 +21,8 @@ def test_mint_api_key_reports_an_existing_key(monkeypatch):
         raise key_exists()
 
     monkeypatch.setattr(
-        "skore._cli.credentials._hub_key",
-        lambda: SimpleNamespace(KeyExistsError=key_exists, generate=generate),
+        "skore._cli.credentials.hub_key",
+        SimpleNamespace(KeyExistsError=key_exists, generate=generate),
     )
 
     with pytest.raises(HubError, match="already stored"):
@@ -42,8 +42,8 @@ def test_mint_api_key_reports_permission_errors(monkeypatch):
 
     key_exists = type("KeyExistsError", (Exception,), {})
     monkeypatch.setattr(
-        "skore._cli.credentials._hub_key",
-        lambda: SimpleNamespace(KeyExistsError=key_exists, generate=generate),
+        "skore._cli.credentials.hub_key",
+        SimpleNamespace(KeyExistsError=key_exists, generate=generate),
     )
 
     with pytest.raises(HubError, match="denied"):
@@ -64,8 +64,8 @@ def test_require_workspace_api_key_errors_when_mint_is_not_stored(monkeypatch):
         stored["key"] = None
 
     monkeypatch.setattr(
-        "skore._cli.credentials._hub_key",
-        lambda: SimpleNamespace(
+        "skore._cli.credentials.hub_key",
+        SimpleNamespace(
             KeyExistsError=type("KeyExistsError", (Exception,), {}),
             generate=generate,
             get=lambda **kwargs: stored["key"],
