@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Literal
 
-from skore._project.experiments import _normalize_record
+from skore._project.experiments import normalize_record
 from skore._utils.uuid import uuid7
 
 if TYPE_CHECKING:
@@ -58,7 +58,7 @@ def create_experiment(
         raise ValueError(f"status must be 'aside' or 'backlog' (found {status!r}).")
     now = datetime.now(UTC).isoformat()
     return project._create_experiment(
-        _normalize_record(
+        normalize_record(
             {
                 "id": str(uuid7()),
                 "stem": stem,

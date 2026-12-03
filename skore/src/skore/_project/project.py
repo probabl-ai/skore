@@ -14,7 +14,7 @@ from skore._project.experiments import (
     ExperimentRecord,
     Experiments,
     OnSameStatus,
-    _normalize_record,
+    normalize_record,
 )
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
@@ -292,12 +292,12 @@ class Project:
 
     def _experiment_records(self) -> list[ExperimentRecord]:
         """Return every stored experiment record in normalized form."""
-        return [_normalize_record(record) for record in self.__project.experiments()]
+        return [normalize_record(record) for record in self.__project.experiments()]
 
     def _create_experiment(self, record: ExperimentRecord) -> Experiment:
         """Store a new experiment record and return a handle on it."""
-        stored = self.__project.create_experiment(_normalize_record(record))
-        return Experiment(self, _normalize_record(stored))
+        stored = self.__project.create_experiment(normalize_record(record))
+        return Experiment(self, normalize_record(stored))
 
     def _update_experiment(
         self,
@@ -306,12 +306,12 @@ class Project:
         on_same_status: OnSameStatus = "write",
     ) -> Experiment:
         """Replace one experiment record and return a handle on the stored record."""
-        normalized = _normalize_record(record)
+        normalized = normalize_record(record)
         stored = self.__project.update_experiment(
             normalized,
             on_same_status=on_same_status,
         )
-        return Experiment(self, _normalize_record(stored))
+        return Experiment(self, normalize_record(stored))
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """

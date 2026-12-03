@@ -68,7 +68,7 @@ _TRANSITIONS = frozenset(
 )
 
 
-def _normalize_record(
+def normalize_record(
     record: ExperimentRecord | dict[str, Any],
 ) -> ExperimentRecord:
     """Return the record in stored form, with text stripped and blanks rejected."""
@@ -111,7 +111,7 @@ def _normalize_record(
     }
 
 
-def _transition_allowed(current: ExperimentStatus, new: ExperimentStatus) -> bool:
+def is_transition_allowed(current: ExperimentStatus, new: ExperimentStatus) -> bool:
     """Return whether a record in ``current`` may move to ``new``."""
     if current == new:
         return current in PLAN_STATUSES

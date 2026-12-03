@@ -20,7 +20,7 @@ from skore._exceptions import JournalConflictError
 from skore._project.experiments import (
     ExperimentRecord,
     OnSameStatus,
-    _transition_allowed,
+    is_transition_allowed,
 )
 from skore._project.git import git_repo_root
 from skore._utils.cache_key import deep_key_sanitize
@@ -597,7 +597,7 @@ class Project:
                     f"Experiment {record['stem']!r} changed since it was read.",
                     current=stored,
                 )
-            if not _transition_allowed(stored["status"], record["status"]):
+            if not is_transition_allowed(stored["status"], record["status"]):
                 raise ValueError(
                     f"Cannot move experiment {record['stem']!r} from "
                     f"{stored['status']!r} to {record['status']!r}."
