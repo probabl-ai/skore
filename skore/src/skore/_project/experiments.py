@@ -67,21 +67,10 @@ _TRANSITIONS = frozenset(
 )
 
 
-def _none_if_blank(value: str | None) -> str | None:
-    """Return stripped text, or ``None`` when ``value`` is missing or blank.
-
-    ``None``, an empty string, and whitespace-only text are the same missing
-    value.
-    """
-    if value is None:
-        return None
-    return value.strip() or None
-
-
 def _normalize_record(
     record: ExperimentRecord | dict[str, Any],
 ) -> ExperimentRecord:
-    """Return the record in stored form, with text stripped and blanks as None."""
+    """Return the record in stored form, with text stripped and blanks rejected."""
     status = record["status"]
     if status not in get_args(ExperimentStatus):
         raise ValueError(
@@ -94,18 +83,27 @@ def _normalize_record(
         raise ValueError("An experiment stem is required.")
     if not question:
         raise ValueError("An experiment question is required.")
-    reason = _none_if_blank(record.get("abandon_reason"))
-    if status == "abandoned" and reason is None:
+    optional: dict[str, str | None] = {}
+    for field in ("plan", "source_id", "check_code", "abandon_reason"):
+        value = record.get(field)
+        if value is None:
+            optional[field] = None
+        else:
+            stripped = str(value).strip()
+            if not stripped:
+                raise ValueError(f"Experiment {field!r} cannot be blank.")
+            optional[field] = stripped
+    if status == "abandoned" and optional["abandon_reason"] is None:
         raise ValueError("abandon() requires a reason.")
     return {
         "id": str(record["id"]),
         "stem": stem,
         "status": status,
         "question": question,
-        "plan": _none_if_blank(record.get("plan")),
-        "source_id": _none_if_blank(record.get("source_id")),
-        "check_code": _none_if_blank(record.get("check_code")),
-        "abandon_reason": reason,
+        "plan": optional["plan"],
+        "source_id": optional["source_id"],
+        "check_code": optional["check_code"],
+        "abandon_reason": optional["abandon_reason"],
         "version": int(record["version"]),
         "created_at": str(record["created_at"]),
         "updated_at": str(record["updated_at"]),
@@ -253,8 +251,8 @@ class Experiment:
             )
         record = {**self._record, "status": "backlog"}
         if plan is not None:
-            text = _none_if_blank(plan)
-            if text is None:
+            text = plan.strip()
+            if not text:
                 raise ValueError("promote() does not accept a blank plan.")
             record["plan"] = text
         return self._project._update_experiment(record, on_same_status="noop")
@@ -275,8 +273,8 @@ class Experiment:
         experiment : Experiment
             The handle after the plan is stored.
         """
-        text = _none_if_blank(plan)
-        if text is None:
+        text = plan.strip()
+        if not text:
             raise ValueError("A plan cannot be blank.")
         if self.status not in PLAN_STATUSES:
             raise ValueError(
@@ -332,8 +330,8 @@ class Experiment:
         experiment : Experiment
             The handle after the record is abandoned.
         """
-        text = _none_if_blank(reason)
-        if text is None:
+        text = reason.strip()
+        if not text:
             raise ValueError("abandon() requires a reason.")
         if self.status != "running":
             raise ValueError(

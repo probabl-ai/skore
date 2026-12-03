@@ -232,12 +232,18 @@ def test_duplicate_stem_and_check_raise(tmp_path):
 
 
 def test_blank_fields_and_unknown_status(tmp_path):
-    """Blank required text and a non-triage create status are rejected."""
+    """Blank text fields and a non-triage create status are rejected."""
     project = _project(tmp_path)
     with pytest.raises(ValueError):
         create_experiment(project, "  ", "question")
     with pytest.raises(ValueError):
         create_experiment(project, "stem", "  ")
+    with pytest.raises(ValueError):
+        create_experiment(project, "stem", "question", plan="  ")
+    with pytest.raises(ValueError):
+        create_experiment(project, "stem", "question", source_id="  ")
+    with pytest.raises(ValueError):
+        create_experiment(project, "stem", "question", check_code="  ")
     with pytest.raises(ValueError):
         create_experiment(project, "stem", "question", status="running")
 
