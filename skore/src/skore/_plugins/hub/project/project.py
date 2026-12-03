@@ -23,7 +23,7 @@ from skore._plugins.hub.exception import ForbiddenException, NotFoundException
 from skore._plugins.hub.json import dumps
 
 if TYPE_CHECKING:
-    from skore._project.experiments import ExperimentRow, OnSameStatus
+    from skore._project.experiments import ExperimentRecord, OnSameStatus
 
     P = ParamSpec("P")
     R = TypeVar("R")
@@ -477,22 +477,22 @@ class Project:
     def __repr__(self) -> str:  # noqa: D105
         return f"Project(name='{self.name}', mode='hub', workspace='{self.workspace}')"
 
-    def experiments(self) -> list[ExperimentRow]:
+    def experiments(self) -> list[ExperimentRecord]:
         """List the experiments stored in this project."""
         raise NotImplementedError("The hub backend does not store experiments.")
 
-    def create_experiment(self, row: ExperimentRow) -> ExperimentRow:
-        """Store a new experiment row."""
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Store a new experiment record."""
         raise NotImplementedError("The hub backend does not store experiments.")
 
     def update_experiment(
         self,
-        row: ExperimentRow,
+        record: ExperimentRecord,
         version: int,
         *,
         on_same_status: OnSameStatus = "write",
-    ) -> ExperimentRow:
-        """Replace an experiment row when ``version`` is current."""
+    ) -> ExperimentRecord:
+        """Replace an experiment record when ``version`` is current."""
         raise NotImplementedError("The hub backend does not store experiments.")
 
     @staticmethod

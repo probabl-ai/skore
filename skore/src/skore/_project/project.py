@@ -11,10 +11,10 @@ from skore._project import plugin
 from skore._project.dependencies import assert_optional_dependencies_installed
 from skore._project.experiments import (
     Experiment,
-    ExperimentRow,
+    ExperimentRecord,
     Experiments,
     OnSameStatus,
-    _normalize_row,
+    _normalize_record,
 )
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
@@ -285,33 +285,33 @@ class Project:
         Returns
         -------
         experiments : Experiments
-            The collection of experiment rows. Do not construct this object
+            The collection of experiment records. Do not construct this object
             directly.
         """
         return Experiments(self)
 
-    def _experiment_rows(self) -> list[ExperimentRow]:
-        """Return every stored experiment row in normalized form."""
-        return [_normalize_row(row) for row in self.__project.experiments()]
+    def _experiment_records(self) -> list[ExperimentRecord]:
+        """Return every stored experiment record in normalized form."""
+        return [_normalize_record(record) for record in self.__project.experiments()]
 
-    def _create_experiment(self, row: ExperimentRow) -> Experiment:
-        """Store a new experiment row and return a handle on it."""
-        stored = self.__project.create_experiment(_normalize_row(row))
-        return Experiment(self, _normalize_row(stored))
+    def _create_experiment(self, record: ExperimentRecord) -> Experiment:
+        """Store a new experiment record and return a handle on it."""
+        stored = self.__project.create_experiment(_normalize_record(record))
+        return Experiment(self, _normalize_record(stored))
 
     def _update_experiment(
         self,
-        row: dict[str, Any],
+        record: dict[str, Any],
         *,
         on_same_status: OnSameStatus = "write",
     ) -> Experiment:
-        """Replace one experiment row and return a handle on the stored row."""
-        normalized = _normalize_row(row)
+        """Replace one experiment record and return a handle on the stored record."""
+        normalized = _normalize_record(record)
         stored = self.__project.update_experiment(
             normalized,
             on_same_status=on_same_status,
         )
-        return Experiment(self, _normalize_row(stored))
+        return Experiment(self, _normalize_record(stored))
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """

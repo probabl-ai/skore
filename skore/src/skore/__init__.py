@@ -36,7 +36,7 @@ if TYPE_CHECKING:
     from skore._displays.inspection.permutation_importance import (
         PermutationImportanceDisplay,
     )
-    from skore._project.experiments import Experiment, Experiments, JournalConflictError
+    from skore._project.experiments import Experiment, Experiments
     from skore._project.project import Project
     from skore._project.summary import Summary
     from skore._reports import (
@@ -69,7 +69,6 @@ __all__ = [
     "PermutationImportanceDisplay",
     "PrecisionRecallCurveDisplay",
     "PredictionErrorDisplay",
-    "JournalConflictError",
     "Project",
     "RocCurveDisplay",
     "CalibrationDisplay",

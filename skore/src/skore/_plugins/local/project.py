@@ -17,7 +17,7 @@ from filelock import FileLock
 
 from skore import CrossValidationReport, EstimatorReport
 from skore._project.experiments import (
-    ExperimentRow,
+    ExperimentRecord,
     JournalConflictError,
     OnSameStatus,
     _transition_allowed,
@@ -508,103 +508,104 @@ class Project:
                 warnings.warn(f"Failed to load report at {p}: {e!r}", stacklevel=2)
         return result
 
-    def experiments(self) -> list[ExperimentRow]:
-        """Return every experiment row stored in this project."""
+    def experiments(self) -> list[ExperimentRecord]:
+        """Return every experiment record stored in this project."""
         directory = self.path / "experiments"
         if not directory.is_dir():
             return []
         return [
-            cast(ExperimentRow, json.loads(path.read_text(encoding="UTF-8")))
+            cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
             for path in directory.glob("*.json")
         ]
 
-    def create_experiment(self, row: ExperimentRow) -> ExperimentRow:
-        """Store one new experiment row.
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Store one new experiment record.
 
         Parameters
         ----------
-        row : ExperimentRow
-            The row to store. Its version is stored as 1.
+        record : ExperimentRecord
+            The record to store. Its version is stored as 1.
 
         Returns
         -------
-        row : ExperimentRow
-            The stored row.
+        record : ExperimentRecord
+            The stored record.
         """
         with FileLock(self.path / ".experiments.lock"):
             for existing in self.experiments():
-                if existing["id"] == row["id"]:
+                if existing["id"] == record["id"]:
                     raise JournalConflictError(
-                        f"Experiment {row['id']!r} already exists.",
+                        f"Experiment {record['id']!r} already exists.",
                         current=existing,
                     )
-                if existing["stem"] == row["stem"]:
+                if existing["stem"] == record["stem"]:
                     raise JournalConflictError(
-                        f"An experiment with stem {row['stem']!r} already exists.",
+                        f"An experiment with stem {record['stem']!r} already exists.",
                         current=existing,
                     )
-                if row["check_code"] is not None and (
-                    existing["check_code"] == row["check_code"]
-                    and existing["source_id"] == row["source_id"]
+                if record["check_code"] is not None and (
+                    existing["check_code"] == record["check_code"]
+                    and existing["source_id"] == record["source_id"]
                 ):
                     raise JournalConflictError(
                         "An experiment already exists for "
-                        f"source {row['source_id']!r} and check {row['check_code']!r}.",
+                        f"source {record['source_id']!r} and check "
+                        f"{record['check_code']!r}.",
                         current=existing,
                     )
-            written = cast(ExperimentRow, {**row, "version": 1})
+            written = cast(ExperimentRecord, {**record, "version": 1})
             self._write_experiment_file(written)
             return written
 
     def update_experiment(
         self,
-        row: ExperimentRow,
+        record: ExperimentRecord,
         *,
         on_same_status: OnSameStatus = "write",
-    ) -> ExperimentRow:
-        """Replace one experiment row when ``version`` is still current.
+    ) -> ExperimentRecord:
+        """Replace one experiment record when ``version`` is still current.
 
         Parameters
         ----------
-        row : ExperimentRow
-            The row to store. ``created_at`` is kept from the stored row, and
-            ``version`` is incremented.
+        record : ExperimentRecord
+            The record to store. ``created_at`` is kept from the stored record,
+            and ``version`` is incremented.
         on_same_status : {"noop", "conflict", "write"}, default="write"
-            What to do when the stored status is already ``row["status"]``.
-            ``"noop"`` returns the stored row, ``"conflict"`` rejects the write,
-            and ``"write"`` stores ``row`` after the version check.
+            What to do when the stored status is already ``record["status"]``.
+            ``"noop"`` returns the stored record, ``"conflict"`` rejects the
+            write, and ``"write"`` stores ``record`` after the version check.
 
         Returns
         -------
-        row : ExperimentRow
-            The stored row.
+        record : ExperimentRecord
+            The stored record.
         """
         with FileLock(self.path / ".experiments.lock"):
-            stored = self._read_experiment(row["id"])
+            stored = self._read_experiment(record["id"])
             if stored is None:
-                raise KeyError(row["id"])
-            if stored["status"] == row["status"]:
+                raise KeyError(record["id"])
+            if stored["status"] == record["status"]:
                 if on_same_status == "noop":
                     return stored
                 if on_same_status == "conflict":
                     raise JournalConflictError(
-                        f"Experiment {row['stem']!r} is already {stored['status']}.",
+                        f"Experiment {record['stem']!r} is already {stored['status']}.",
                         current=stored,
                     )
-            if stored["version"] != row["version"]:
+            if stored["version"] != record["version"]:
                 raise JournalConflictError(
-                    f"Experiment {row['stem']!r} changed since it was read.",
+                    f"Experiment {record['stem']!r} changed since it was read.",
                     current=stored,
                 )
-            if not _transition_allowed(stored["status"], row["status"]):
+            if not _transition_allowed(stored["status"], record["status"]):
                 raise ValueError(
-                    f"Cannot move experiment {row['stem']!r} from "
-                    f"{stored['status']!r} to {row['status']!r}."
+                    f"Cannot move experiment {record['stem']!r} from "
+                    f"{stored['status']!r} to {record['status']!r}."
                 )
             written = cast(
-                ExperimentRow,
+                ExperimentRecord,
                 {
-                    **row,
+                    **record,
                     "version": stored["version"] + 1,
                     "created_at": stored["created_at"],
                     "updated_at": datetime.now(UTC).isoformat(),
@@ -613,22 +614,22 @@ class Project:
             self._write_experiment_file(written)
             return written
 
-    def _read_experiment(self, experiment_id: str) -> ExperimentRow | None:
-        """Return the row stored for this id, or None when the file is absent."""
+    def _read_experiment(self, experiment_id: str) -> ExperimentRecord | None:
+        """Return the record stored for this id, or None when the file is absent."""
         path = self.path / "experiments" / f"{experiment_id}.json"
         if not path.is_file():
             return None
-        return cast(ExperimentRow, json.loads(path.read_text(encoding="UTF-8")))
+        return cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
 
-    def _write_experiment_file(self, row: ExperimentRow) -> None:
-        """Write this row to its JSON file without exposing a partial write."""
+    def _write_experiment_file(self, record: ExperimentRecord) -> None:
+        """Write this record to its JSON file without exposing a partial write."""
         directory = self.path / "experiments"
         directory.mkdir(parents=True, exist_ok=True)
         descriptor, temporary = mkstemp(dir=directory, prefix=".", suffix=".tmp")
         try:
             with os.fdopen(descriptor, "w", encoding="UTF-8") as file:
-                file.write(json.dumps(row, indent=2))
-            os.replace(temporary, directory / f"{row['id']}.json")
+                file.write(json.dumps(record, indent=2))
+            os.replace(temporary, directory / f"{record['id']}.json")
         except Exception:
             if os.path.exists(temporary):
                 os.unlink(temporary)

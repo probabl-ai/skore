@@ -17,8 +17,13 @@ ExperimentStatus = Literal[
 OnSameStatus = Literal["noop", "conflict", "write"]
 
 
-class ExperimentRow(TypedDict):
-    """One stored experiment."""
+class ExperimentRecord(TypedDict):
+    """Stored fields of one experiment.
+
+    An :class:`Experiment` handle holds one record, plus the project and the
+    transition methods. Backends exchange this dict. A write returns a new
+    handle and leaves the record on the previous handle unchanged.
+    """
 
     id: str
     stem: str
@@ -73,40 +78,42 @@ def _none_if_blank(value: str | None) -> str | None:
     return value.strip() or None
 
 
-def _normalize_row(row: ExperimentRow | dict[str, Any]) -> ExperimentRow:
-    """Return the row in stored form, with text stripped and blanks as None."""
-    status = row["status"]
+def _normalize_record(
+    record: ExperimentRecord | dict[str, Any],
+) -> ExperimentRecord:
+    """Return the record in stored form, with text stripped and blanks as None."""
+    status = record["status"]
     if status not in get_args(ExperimentStatus):
         raise ValueError(
             f"Unknown experiment status {status!r}. Expected one of "
             f"{sorted(get_args(ExperimentStatus))}."
         )
-    stem = str(row["stem"]).strip()
-    question = str(row["question"]).strip()
+    stem = str(record["stem"]).strip()
+    question = str(record["question"]).strip()
     if not stem:
         raise ValueError("An experiment stem is required.")
     if not question:
         raise ValueError("An experiment question is required.")
-    reason = _none_if_blank(row.get("abandon_reason"))
+    reason = _none_if_blank(record.get("abandon_reason"))
     if status == "abandoned" and reason is None:
         raise ValueError("abandon() requires a reason.")
     return {
-        "id": str(row["id"]),
+        "id": str(record["id"]),
         "stem": stem,
         "status": status,
         "question": question,
-        "plan": _none_if_blank(row.get("plan")),
-        "source_id": _none_if_blank(row.get("source_id")),
-        "check_code": _none_if_blank(row.get("check_code")),
+        "plan": _none_if_blank(record.get("plan")),
+        "source_id": _none_if_blank(record.get("source_id")),
+        "check_code": _none_if_blank(record.get("check_code")),
         "abandon_reason": reason,
-        "version": int(row["version"]),
-        "created_at": str(row["created_at"]),
-        "updated_at": str(row["updated_at"]),
+        "version": int(record["version"]),
+        "created_at": str(record["created_at"]),
+        "updated_at": str(record["updated_at"]),
     }
 
 
 def _transition_allowed(current: ExperimentStatus, new: ExperimentStatus) -> bool:
-    """Return whether a row in ``current`` may move to ``new``."""
+    """Return whether a record in ``current`` may move to ``new``."""
     if current == new:
         return current in PLAN_STATUSES
     return (current, new) in _TRANSITIONS
@@ -118,10 +125,10 @@ class JournalConflictError(Exception):
     Attributes
     ----------
     current : dict
-        The stored row, including ``id``, ``status``, ``plan``, and ``version``.
+        The stored record, including ``id``, ``status``, ``plan``, and ``version``.
     """
 
-    def __init__(self, message: str, *, current: ExperimentRow) -> None:
+    def __init__(self, message: str, *, current: ExperimentRecord) -> None:
         super().__init__(message)
         self.current = current
 
@@ -130,16 +137,16 @@ class Experiment:
     """One experiment stored in a project.
 
     Callers do not construct this object. :func:`skore.agent.create_experiment`
-    appends a row and returns the handle. :meth:`Experiments.get` returns one
+    appends a record and returns the handle. :meth:`Experiments.get` returns one
     as well. Each write returns a new handle; the previous one is stale.
 
     ``status`` is one of ``"aside"``, ``"discarded"``, ``"backlog"``,
     ``"running"``, ``"history"``, and ``"abandoned"``.
     """
 
-    def __init__(self, project: Project, row: ExperimentRow) -> None:
+    def __init__(self, project: Project, record: ExperimentRecord) -> None:
         self._project = project
-        self._row = row
+        self._record = record
 
     @property
     def id(self) -> str:
@@ -147,62 +154,62 @@ class Experiment:
 
         Once :meth:`run` stores a report, that report carries the same id.
         """
-        return self._row["id"]
+        return self._record["id"]
 
     @property
     def stem(self) -> str:
         """The key under which :meth:`run` stores the report."""
-        return self._row["stem"]
+        return self._record["stem"]
 
     @property
     def status(self) -> ExperimentStatus:
         """Where this experiment sits."""
-        return self._row["status"]
+        return self._record["status"]
 
     @property
     def question(self) -> str:
         """The question this experiment is meant to answer."""
-        return self._row["question"]
+        return self._record["question"]
 
     @property
     def plan(self) -> str | None:
         """How to run this experiment, or ``None`` when it has no plan yet."""
-        return self._row["plan"]
+        return self._record["plan"]
 
     @property
     def source_id(self) -> str | None:
-        """The report or experiment id that raised this row, when one did."""
-        return self._row["source_id"]
+        """The report or experiment id that raised this record, when one did."""
+        return self._record["source_id"]
 
     @property
     def check_code(self) -> str | None:
-        """The check code that raised this row, when one did."""
-        return self._row["check_code"]
+        """The check code that raised this record, when one did."""
+        return self._record["check_code"]
 
     @property
     def abandon_reason(self) -> str | None:
         """Why this experiment was abandoned, or ``None`` otherwise."""
-        return self._row["abandon_reason"]
+        return self._record["abandon_reason"]
 
     @property
     def version(self) -> int:
         """The version this handle was read from. Writes send it back."""
-        return self._row["version"]
+        return self._record["version"]
 
     @property
     def created_at(self) -> str:
         """When this experiment was created, as an ISO 8601 timestamp."""
-        return self._row["created_at"]
+        return self._record["created_at"]
 
     @property
     def updated_at(self) -> str:
         """When this experiment was last written, as an ISO 8601 timestamp."""
-        return self._row["updated_at"]
+        return self._record["updated_at"]
 
     def decide(self, status: ExperimentStatus) -> Experiment:
         """Move this experiment between ``aside`` and ``discarded``.
 
-        Moving a row to the status it already has does not write.
+        Moving a record to the status it already has does not write.
 
         Parameters
         ----------
@@ -220,13 +227,13 @@ class Experiment:
                 "decide() only moves between 'aside' and 'discarded'."
             )
         return self._project._update_experiment(
-            {**self._row, "status": status}, on_same_status="noop"
+            {**self._record, "status": status}, on_same_status="noop"
         )
 
     def promote(self, plan: str | None = None) -> Experiment:
         """Move an ``aside`` experiment to the backlog.
 
-        ``plan`` is optional. Promoting a row that is already in the backlog
+        ``plan`` is optional. Promoting a record that is already in the backlog
         does not write, and a plan passed to that call is ignored.
 
         Parameters
@@ -244,13 +251,13 @@ class Experiment:
                 f"Cannot promote an experiment from {self.status!r}. "
                 "Promote an experiment that is 'aside'."
             )
-        row = {**self._row, "status": "backlog"}
+        record = {**self._record, "status": "backlog"}
         if plan is not None:
             text = _none_if_blank(plan)
             if text is None:
                 raise ValueError("promote() does not accept a blank plan.")
-            row["plan"] = text
-        return self._project._update_experiment(row, on_same_status="noop")
+            record["plan"] = text
+        return self._project._update_experiment(record, on_same_status="noop")
 
     def update_plan(self, plan: str) -> Experiment:
         """Replace the plan while the experiment is not finished.
@@ -275,7 +282,7 @@ class Experiment:
             raise ValueError(
                 f"Cannot update the plan of an experiment in status {self.status!r}."
             )
-        return self._project._update_experiment({**self._row, "plan": text})
+        return self._project._update_experiment({**self._record, "plan": text})
 
     def start(self) -> Experiment:
         """Move a backlog experiment to ``running``.
@@ -286,7 +293,7 @@ class Experiment:
         Returns
         -------
         experiment : Experiment
-            The handle after the row is running.
+            The handle after the record is running.
         """
         if self.status not in {"backlog", "running"}:
             raise ValueError(
@@ -294,7 +301,7 @@ class Experiment:
                 "start() requires the backlog."
             )
         return self._project._update_experiment(
-            {**self._row, "status": "running"}, on_same_status="conflict"
+            {**self._record, "status": "running"}, on_same_status="conflict"
         )
 
     def release(self) -> Experiment:
@@ -303,14 +310,14 @@ class Experiment:
         Returns
         -------
         experiment : Experiment
-            The handle after the row is in the backlog.
+            The handle after the record is in the backlog.
         """
         if self.status != "running":
             raise ValueError(
                 f"Cannot release an experiment from {self.status!r}. "
                 "release() requires a running experiment."
             )
-        return self._project._update_experiment({**self._row, "status": "backlog"})
+        return self._project._update_experiment({**self._record, "status": "backlog"})
 
     def abandon(self, reason: str) -> Experiment:
         """Move a running experiment to ``abandoned`` and store ``reason``.
@@ -323,7 +330,7 @@ class Experiment:
         Returns
         -------
         experiment : Experiment
-            The handle after the row is abandoned.
+            The handle after the record is abandoned.
         """
         text = _none_if_blank(reason)
         if text is None:
@@ -334,7 +341,7 @@ class Experiment:
                 "abandon() requires a running experiment."
             )
         return self._project._update_experiment(
-            {**self._row, "status": "abandoned", "abandon_reason": text}
+            {**self._record, "status": "abandoned", "abandon_reason": text}
         )
 
     def run(
@@ -346,10 +353,10 @@ class Experiment:
     ) -> EstimatorReport | CrossValidationReport:
         """Evaluate ``estimator`` and store the report under this experiment's id.
 
-        From the backlog, the row is moved to ``running`` first. A failure of
-        evaluation or storage then moves that row back to the backlog. A row
-        that was already running stays running when evaluation or storage
-        fails. On success the row moves to ``history``.
+        From the backlog, the record is moved to ``running`` first. A failure of
+        evaluation or storage then moves that record back to the backlog. A
+        record that was already running stays running when evaluation or
+        storage fails. On success the record moves to ``history``.
 
         Parameters
         ----------
@@ -377,7 +384,7 @@ class Experiment:
         if stored.version != current.version:
             raise JournalConflictError(
                 f"Experiment {current.stem!r} changed since it was read.",
-                current=stored._row,
+                current=stored._record,
             )
         try:
             report = evaluate(estimator, X, y, **evaluate_kwargs)
@@ -389,7 +396,7 @@ class Experiment:
             if self.status == "backlog":
                 current.release()
             raise
-        current._project._update_experiment({**current._row, "status": "history"})
+        current._project._update_experiment({**current._record, "status": "history"})
         return report
 
 
@@ -417,13 +424,13 @@ class Experiments:
         frame : pandas.DataFrame
             One row per experiment.
         """
-        rows = sorted(
-            self._project._experiment_rows(),
-            key=lambda row: (row["created_at"], row["id"]),
+        records = sorted(
+            self._project._experiment_records(),
+            key=lambda record: (record["created_at"], record["id"]),
         )
-        if not rows:
+        if not records:
             return DataFrame(columns=list(EXPERIMENT_COLUMNS))
-        return DataFrame.from_records(rows, columns=list(EXPERIMENT_COLUMNS))
+        return DataFrame.from_records(records, columns=list(EXPERIMENT_COLUMNS))
 
     def get(self, experiment_id: str) -> Experiment:
         """Return the handle for ``experiment_id``.
@@ -436,9 +443,9 @@ class Experiments:
         Returns
         -------
         experiment : Experiment
-            The handle for that row.
+            The handle for that record.
         """
-        for row in self._project._experiment_rows():
-            if row["id"] == str(experiment_id):
-                return Experiment(self._project, row)
+        for record in self._project._experiment_records():
+            if record["id"] == str(experiment_id):
+                return Experiment(self._project, record)
         raise KeyError(experiment_id)

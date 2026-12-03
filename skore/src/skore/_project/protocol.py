@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING, Any, Protocol
 
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport
-    from skore._project.experiments import ExperimentRow, OnSameStatus
+    from skore._project.experiments import ExperimentRecord, OnSameStatus
     from skore._project.types import ReportMetadata
 
 
@@ -23,16 +23,16 @@ class ProjectBackend(Protocol):
 
     def summarize(self) -> list[ReportMetadata]: ...
 
-    def experiments(self) -> list[ExperimentRow]: ...
+    def experiments(self) -> list[ExperimentRecord]: ...
 
-    def create_experiment(self, row: ExperimentRow) -> ExperimentRow: ...
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord: ...
 
     def update_experiment(
         self,
-        row: ExperimentRow,
+        record: ExperimentRecord,
         *,
         on_same_status: OnSameStatus = "write",
-    ) -> ExperimentRow: ...
+    ) -> ExperimentRecord: ...
 
     @staticmethod
     def delete(**kwargs: Any) -> None: ...

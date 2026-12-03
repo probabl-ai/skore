@@ -31,7 +31,7 @@ from sklearn.base import BaseEstimator
 
 from skore import CrossValidationReport, EstimatorReport
 from skore._plugins.serde import externalize, internalize
-from skore._project.experiments import ExperimentRow, OnSameStatus
+from skore._project.experiments import ExperimentRecord, OnSameStatus
 
 from .reports import (
     Artifact,
@@ -384,22 +384,22 @@ class Project:
         }
         return cast(Metadata, {**metadata, **metrics})
 
-    def experiments(self) -> list[ExperimentRow]:
+    def experiments(self) -> list[ExperimentRecord]:
         """List the experiments stored in this project."""
         raise NotImplementedError("The MLflow backend does not store experiments.")
 
-    def create_experiment(self, row: ExperimentRow) -> ExperimentRow:
-        """Store a new experiment row."""
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Store a new experiment record."""
         raise NotImplementedError("The MLflow backend does not store experiments.")
 
     def update_experiment(
         self,
-        row: ExperimentRow,
+        record: ExperimentRecord,
         version: int,
         *,
         on_same_status: OnSameStatus = "write",
-    ) -> ExperimentRow:
-        """Replace an experiment row when ``version`` is current."""
+    ) -> ExperimentRecord:
+        """Replace an experiment record when ``version`` is current."""
         raise NotImplementedError("The MLflow backend does not store experiments.")
 
     @staticmethod

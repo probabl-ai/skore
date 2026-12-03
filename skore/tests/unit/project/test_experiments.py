@@ -24,7 +24,7 @@ def _data():
 
 
 def test_lifecycle(tmp_path):
-    """A row moves from aside through backlog and running to history."""
+    """A record moves from aside through backlog and running to history."""
     project = _project(tmp_path)
     experiment = create_experiment(project, " encoding ", " Does encoding help? ")
     assert experiment.stem == "encoding"
@@ -65,7 +65,7 @@ def test_lifecycle(tmp_path):
 
 
 def test_run_from_backlog_and_abandon(tmp_path):
-    """run() starts a backlog row, and abandon freezes the plan."""
+    """run() starts a backlog record, and abandon freezes the plan."""
     project = _project(tmp_path)
     experiment = create_experiment(
         project,
@@ -142,8 +142,8 @@ def test_same_target_decide_and_promote_do_not_write(tmp_path):
     assert ignored.version == promoted.version
 
 
-def test_start_on_a_running_row_conflicts(tmp_path):
-    """A second start conflicts and reports the running row."""
+def test_start_on_a_running_record_conflicts(tmp_path):
+    """A second start conflicts and reports the running record."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "stem", "question", status="backlog")
     other = project.experiments.get(experiment.id)
@@ -175,7 +175,7 @@ def test_stale_run_stores_no_second_report(tmp_path):
 
 
 def test_stale_plan_and_promote_conflict(tmp_path):
-    """A write from a stale handle conflicts with the stored row."""
+    """A write from a stale handle conflicts with the stored record."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "stem", "question")
     other = project.experiments.get(experiment.id)
@@ -196,7 +196,7 @@ def test_stale_plan_and_promote_conflict(tmp_path):
 
 
 def test_duplicate_stem_and_check_raise(tmp_path):
-    """A repeated stem or source and check conflicts with the stored row."""
+    """A repeated stem or source and check conflicts with the stored record."""
     project = _project(tmp_path)
     experiment = create_experiment(
         project,
@@ -251,8 +251,8 @@ def test_blank_fields_and_unknown_status(tmp_path):
         running.abandon("  ")
 
 
-def test_failed_run_releases_only_a_row_it_started(tmp_path, monkeypatch):
-    """A failed run releases the row only when that run started it."""
+def test_failed_run_releases_only_a_record_it_started(tmp_path, monkeypatch):
+    """A failed run releases the record only when that run started it."""
     real_evaluate = experiments.evaluate
     project = _project(tmp_path)
     backlog = create_experiment(project, "backlog", "question", status="backlog")
@@ -304,7 +304,7 @@ def test_put_creates_no_experiments(tmp_path):
 
 
 def test_frame_is_ordered_by_creation_and_reread(tmp_path):
-    """The frame lists experiments by creation time, and get rereads a row."""
+    """The frame lists experiments by creation time, and get rereads a record."""
     project = _project(tmp_path)
     assert list(project.experiments.frame.columns) == [
         "id",
@@ -328,14 +328,14 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
 
 
 def test_concurrent_start(tmp_path):
-    """Two concurrent starts of one row produce one success and one conflict."""
+    """Two concurrent starts of one record produce one success and one conflict."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "stem", "question", status="backlog")
 
     def start():
         try:
             project._update_experiment(
-                {**experiment._row, "status": "running"}, on_same_status="conflict"
+                {**experiment._record, "status": "running"}, on_same_status="conflict"
             )
         except JournalConflictError:
             return "conflict"
@@ -350,30 +350,30 @@ def test_concurrent_start(tmp_path):
     assert stored.version == 2
 
 
-def test_storage_rejects_a_bad_row(tmp_path):
+def test_storage_rejects_a_bad_record(tmp_path):
     """The store rejects a duplicate id, a missing id, and an illegal move."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "stem", "question")
     assert experiment.updated_at
 
     with pytest.raises(JournalConflictError, match="already exists"):
-        project._create_experiment(experiment._row)
+        project._create_experiment(experiment._record)
     with pytest.raises(KeyError):
-        project._update_experiment({**experiment._row, "id": "missing"})
+        project._update_experiment({**experiment._record, "id": "missing"})
     with pytest.raises(ValueError, match="Cannot move"):
-        project._update_experiment({**experiment._row, "status": "running"})
+        project._update_experiment({**experiment._record, "status": "running"})
     with pytest.raises(ValueError, match="Unknown experiment status"):
-        project._update_experiment({**experiment._row, "status": "nope"})
+        project._update_experiment({**experiment._record, "status": "nope"})
 
     running = create_experiment(
         project, "running", "question", status="backlog"
     ).start()
     with pytest.raises(ValueError, match="reason"):
-        project._update_experiment({**running._row, "status": "abandoned"})
+        project._update_experiment({**running._record, "status": "abandoned"})
 
 
 def test_failed_write_removes_the_temporary_file(tmp_path, monkeypatch):
-    """A failed write removes its temporary file and leaves the stored row."""
+    """A failed write removes its temporary file and leaves the stored record."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "stem", "question")
     directory = project._Project__project.path / "experiments"
