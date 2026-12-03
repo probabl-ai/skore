@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -278,7 +279,7 @@ class Project:
             return self.__project.tracking_uri
         return None
 
-    @property
+    @cached_property
     def experiments(self) -> Experiments:
         """The experiments stored in this project.
 
@@ -297,7 +298,7 @@ class Project:
     def _create_experiment(self, record: ExperimentRecord) -> Experiment:
         """Store a new experiment record and return a handle on it."""
         stored = self.__project.create_experiment(normalize_record(record))
-        return Experiment(self, normalize_record(stored))
+        return Experiment(self, **normalize_record(stored))
 
     def _update_experiment(
         self,
@@ -311,7 +312,7 @@ class Project:
             normalized,
             on_same_status=on_same_status,
         )
-        return Experiment(self, normalize_record(stored))
+        return Experiment(self, **normalize_record(stored))
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """

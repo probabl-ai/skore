@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, get_args
 
 from pandas import DataFrame
 
@@ -85,15 +86,15 @@ def normalize_record(
     if not question:
         raise ValueError("An experiment question is required.")
     optional: dict[str, str | None] = {}
-    for field in ("plan", "source_id", "check_code", "abandon_reason"):
-        value = record.get(field)
+    for name in ("plan", "source_id", "check_code", "abandon_reason"):
+        value = record.get(name)
         if value is None:
-            optional[field] = None
+            optional[name] = None
         else:
             stripped = str(value).strip()
             if not stripped:
-                raise ValueError(f"Experiment {field!r} cannot be blank.")
-            optional[field] = stripped
+                raise ValueError(f"Experiment {name!r} cannot be blank.")
+            optional[name] = stripped
     if status == "abandoned" and optional["abandon_reason"] is None:
         raise ValueError("abandon() requires a reason.")
     return {
@@ -118,6 +119,7 @@ def is_transition_allowed(current: ExperimentStatus, new: ExperimentStatus) -> b
     return (current, new) in _TRANSITIONS
 
 
+@dataclass(frozen=True)
 class Experiment:
     """One experiment stored in a project.
 
@@ -127,69 +129,53 @@ class Experiment:
 
     ``status`` is one of ``"aside"``, ``"discarded"``, ``"backlog"``,
     ``"running"``, ``"history"``, and ``"abandoned"``.
+
+    Attributes
+    ----------
+    id : str
+        The UUID7 of this experiment. Once :meth:`run` stores a report, that
+        report carries the same id.
+    stem : str
+        The key under which :meth:`run` stores the report.
+    status : ExperimentStatus
+        Where this experiment sits.
+    question : str
+        The question this experiment is meant to answer.
+    plan : str or None
+        How to run this experiment, or ``None`` when it has no plan yet.
+    source_id : str or None
+        The report or experiment id that raised this record, when one did.
+    check_code : str or None
+        The check code that raised this record, when one did.
+    abandon_reason : str or None
+        Why this experiment was abandoned, or ``None`` otherwise.
+    version : int
+        The version this handle was read from. Writes send it back.
+    created_at : str
+        When this experiment was created, as an ISO 8601 timestamp.
+    updated_at : str
+        When this experiment was last written, as an ISO 8601 timestamp.
     """
 
-    def __init__(self, project: Project, record: ExperimentRecord) -> None:
-        self._project = project
-        self._record = record
+    _project: Project = field(repr=False, compare=False)
+    id: str
+    stem: str
+    status: ExperimentStatus
+    question: str
+    plan: str | None
+    source_id: str | None
+    check_code: str | None
+    abandon_reason: str | None
+    version: int
+    created_at: str
+    updated_at: str
 
     @property
-    def id(self) -> str:
-        """The UUID7 of this experiment.
-
-        Once :meth:`run` stores a report, that report carries the same id.
-        """
-        return self._record["id"]
-
-    @property
-    def stem(self) -> str:
-        """The key under which :meth:`run` stores the report."""
-        return self._record["stem"]
-
-    @property
-    def status(self) -> ExperimentStatus:
-        """Where this experiment sits."""
-        return self._record["status"]
-
-    @property
-    def question(self) -> str:
-        """The question this experiment is meant to answer."""
-        return self._record["question"]
-
-    @property
-    def plan(self) -> str | None:
-        """How to run this experiment, or ``None`` when it has no plan yet."""
-        return self._record["plan"]
-
-    @property
-    def source_id(self) -> str | None:
-        """The report or experiment id that raised this record, when one did."""
-        return self._record["source_id"]
-
-    @property
-    def check_code(self) -> str | None:
-        """The check code that raised this record, when one did."""
-        return self._record["check_code"]
-
-    @property
-    def abandon_reason(self) -> str | None:
-        """Why this experiment was abandoned, or ``None`` otherwise."""
-        return self._record["abandon_reason"]
-
-    @property
-    def version(self) -> int:
-        """The version this handle was read from. Writes send it back."""
-        return self._record["version"]
-
-    @property
-    def created_at(self) -> str:
-        """When this experiment was created, as an ISO 8601 timestamp."""
-        return self._record["created_at"]
-
-    @property
-    def updated_at(self) -> str:
-        """When this experiment was last written, as an ISO 8601 timestamp."""
-        return self._record["updated_at"]
+    def _record(self) -> ExperimentRecord:
+        return cast(
+            ExperimentRecord,
+            {column: getattr(self, column) for column in EXPERIMENT_COLUMNS},
+        )
 
     def decide(self, status: ExperimentStatus) -> Experiment:
         """Move this experiment between ``aside`` and ``discarded``.
@@ -395,9 +381,8 @@ class Experiments:
     def __init__(self, project: Project) -> None:
         self._project = project
 
-    @property
     def frame(self) -> DataFrame:
-        """The stored columns, one row per experiment, ordered by creation time.
+        """Return the stored columns, one row per experiment, ordered by creation time.
 
         The columns are ``id``, ``stem``, ``status``, ``question``, ``plan``,
         ``source_id``, ``check_code``, ``abandon_reason``, ``version``,
@@ -417,12 +402,12 @@ class Experiments:
             return DataFrame(columns=list(EXPERIMENT_COLUMNS))
         return DataFrame.from_records(records, columns=list(EXPERIMENT_COLUMNS))
 
-    def get(self, experiment_id: str) -> Experiment:
-        """Return the handle for ``experiment_id``.
+    def get(self, id: str) -> Experiment:
+        """Get an Experiment by its id.
 
         Parameters
         ----------
-        experiment_id : str
+        id : str
             The ``id`` of a stored experiment.
 
         Returns
@@ -431,6 +416,6 @@ class Experiments:
             The handle for that record.
         """
         for record in self._project._experiment_records():
-            if record["id"] == str(experiment_id):
-                return Experiment(self._project, record)
-        raise KeyError(experiment_id)
+            if record["id"] == str(id):
+                return Experiment(self._project, **record)
+        raise KeyError(id)

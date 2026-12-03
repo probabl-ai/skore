@@ -304,7 +304,7 @@ def test_put_creates_no_experiments(tmp_path):
     """Storing a report does not create an experiment."""
     project = _project(tmp_path)
     project.put("report", evaluate(Ridge(random_state=0), *_data()))
-    assert project.experiments.frame.empty
+    assert project.experiments.frame().empty
     with pytest.raises(KeyError):
         project.experiments.get("missing")
 
@@ -312,7 +312,7 @@ def test_put_creates_no_experiments(tmp_path):
 def test_frame_is_ordered_by_creation_and_reread(tmp_path):
     """The frame lists experiments by creation time, and get rereads a record."""
     project = _project(tmp_path)
-    assert list(project.experiments.frame.columns) == [
+    assert list(project.experiments.frame().columns) == [
         "id",
         "stem",
         "status",
@@ -326,10 +326,10 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
         "updated_at",
     ]
     first = create_experiment(project, "first", "one")
-    assert project.experiments.frame.empty is False
-    second = create_experiment(project, "second", "two")
-    assert project.experiments.frame["stem"].tolist() == ["first", "second"]
-    assert project.experiments.get(first.id).stem == "first"
+    assert project.experiments.frame().empty is False
+    second = create_experiment(project, "second", "two", plan="do it")
+    assert project.experiments.frame()["stem"].tolist() == ["first", "second"]
+    assert project.experiments.get(first.id) == first
     assert project.experiments.get(second.id).created_at >= first.created_at
 
 
