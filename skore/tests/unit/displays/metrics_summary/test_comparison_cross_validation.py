@@ -4,6 +4,7 @@ import pandas as pd
 from pandas.testing import assert_frame_equal
 from sklearn.dummy import DummyClassifier
 from sklearn.linear_model import LinearRegression
+from sklearn.linear_model import LogisticRegression
 from sklearn.model_selection import ShuffleSplit
 
 from skore import ComparisonReport, CrossValidationReport
@@ -198,3 +199,29 @@ def test_single_split_estimator_std_is_missing(regression_data):
     assert single_std.dtype == pd.Float64Dtype()
     assert single_std.isna().all()
     assert multi_std.notna().all()
+
+
+def test_compare_cross_validation_report_for_data_source_both(binary_classification_data):
+    """`data_source=both` displays correct results for comparison of crossvalidation report"""
+    X, y = binary_classification_data
+    
+    report_1 = CrossValidationReport(
+        LogisticRegression(max_iter=1000), X, y, splitter=2
+    )
+    report_2 = CrossValidationReport(
+        LogisticRegression(C=0.01, max_iter=1000), X, y, splitter=2
+    )
+
+    comparison_report = ComparisonReport({"model_1": report_1, "model_2": report_2})
+    result = comparision_report.summarize(data_source="both").frame()
+
+    assert result.columns.tolist() == [
+        "mean_model_1_(train)",
+        "mean_model_1_(test)",
+        "mean_model_2_(train)",
+        "mean_model_2_(test)",
+        "std_model_1_(train)",
+        "std_model_1_(test)",
+        "std_model_2_(train)",
+        "std_model_2_(test)",
+        ]
