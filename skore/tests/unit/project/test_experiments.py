@@ -10,8 +10,8 @@ from sklearn.datasets import make_regression
 from sklearn.linear_model import Ridge
 
 from skore import Project, evaluate
+from skore._exceptions import JournalConflictError
 from skore._project import experiments
-from skore._project.experiments import JournalConflictError
 from skore.agent import create_experiment
 
 

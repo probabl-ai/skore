@@ -16,9 +16,9 @@ import pandas as pd
 from filelock import FileLock
 
 from skore import CrossValidationReport, EstimatorReport
+from skore._exceptions import JournalConflictError
 from skore._project.experiments import (
     ExperimentRecord,
-    JournalConflictError,
     OnSameStatus,
     _transition_allowed,
 )

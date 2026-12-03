@@ -89,4 +89,3 @@ finished run.
    :template: base.rst
 
    agent.create_experiment
-   JournalConflictError

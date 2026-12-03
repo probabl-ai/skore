@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING, Any, Literal, TypedDict, get_args
 from pandas import DataFrame
 
 from skore import CrossValidationReport, EstimatorReport, evaluate
+from skore._exceptions import JournalConflictError
 
 if TYPE_CHECKING:
     from skore._project.project import Project
@@ -115,20 +116,6 @@ def _transition_allowed(current: ExperimentStatus, new: ExperimentStatus) -> boo
     if current == new:
         return current in PLAN_STATUSES
     return (current, new) in _TRANSITIONS
-
-
-class JournalConflictError(Exception):
-    """A journal write was based on an outdated record.
-
-    Attributes
-    ----------
-    current : dict
-        The stored record, including ``id``, ``status``, ``plan``, and ``version``.
-    """
-
-    def __init__(self, message: str, *, current: ExperimentRecord) -> None:
-        super().__init__(message)
-        self.current = current
 
 
 class Experiment:

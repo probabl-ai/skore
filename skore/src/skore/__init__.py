@@ -136,7 +136,7 @@ __getattr__, __dir__, _ = lazy_loader.attach(
         "_displays.inspection.coefficients": ["CoefficientsDisplay"],
         "_displays.inspection.impurity_decrease": ["ImpurityDecreaseDisplay"],
         "_displays.inspection.permutation_importance": ["PermutationImportanceDisplay"],
-        "_project.experiments": ["Experiment", "Experiments", "JournalConflictError"],
+        "_project.experiments": ["Experiment", "Experiments"],
         "_project.project": ["Project"],
         "_project.summary": ["Summary"],
         "_reports": [
