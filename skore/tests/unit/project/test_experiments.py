@@ -331,6 +331,22 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
     assert project.experiments.frame()["stem"].tolist() == ["first", "second"]
     assert project.experiments.get(first.id) == first
     assert project.experiments.get(second.id).created_at >= first.created_at
+    for bad_id in ("*", first.id[:8], f"{first.id[:-1]}?", "../missing"):
+        with pytest.raises(KeyError):
+            project.experiments.get(bad_id)
+
+
+def test_similar_stems_do_not_collide(tmp_path):
+    """Stems with matching sanitized names or suffixes stay distinct."""
+    project = _project(tmp_path)
+    slash = create_experiment(project, "a/b", "slash")
+    space = create_experiment(project, "a b", "space")
+    compound = create_experiment(project, "foo__bar", "compound")
+    suffix = create_experiment(project, "bar", "suffix")
+    assert project.experiments.get(slash.id).stem == "a/b"
+    assert project.experiments.get(space.id).stem == "a b"
+    assert project.experiments.get(compound.id).stem == "foo__bar"
+    assert project.experiments.get(suffix.id).stem == "bar"
 
 
 def test_concurrent_start(tmp_path):

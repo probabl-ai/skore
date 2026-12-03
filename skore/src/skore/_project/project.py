@@ -295,6 +295,11 @@ class Project:
         """Return every stored experiment record in normalized form."""
         return [normalize_record(record) for record in self.__project.experiments()]
 
+    def _experiment_record(self, id: str) -> ExperimentRecord | None:
+        """Return the stored experiment record for ``id`` in normalized form."""
+        record = self.__project.get_experiment(id)
+        return None if record is None else normalize_record(record)
+
     def _create_experiment(self, record: ExperimentRecord) -> Experiment:
         """Store a new experiment record and return a handle on it."""
         stored = self.__project.create_experiment(normalize_record(record))

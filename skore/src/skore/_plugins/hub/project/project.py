@@ -481,6 +481,10 @@ class Project:
         """List the experiments stored in this project."""
         raise NotImplementedError("The hub backend does not store experiments.")
 
+    def get_experiment(self, id: str) -> ExperimentRecord | None:
+        """Return the experiment record stored for ``id``, or ``None`` when absent."""
+        raise NotImplementedError("The hub backend does not store experiments.")
+
     def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
         """Store a new experiment record."""
         raise NotImplementedError("The hub backend does not store experiments.")

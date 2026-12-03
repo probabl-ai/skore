@@ -1,4 +1,5 @@
 import contextlib
+import glob
 import json
 import os
 import pickle
@@ -513,10 +514,18 @@ class Project:
         directory = self.path / "experiments"
         if not directory.is_dir():
             return []
-        return [
-            cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
-            for path in directory.glob("*.json")
-        ]
+        return [self._read_experiment_file(path) for path in directory.glob("*.json")]
+
+    def get_experiment(self, id: str) -> ExperimentRecord | None:
+        """Return the record stored for ``id``, or ``None`` when absent."""
+        directory = self.path / "experiments"
+        if not directory.is_dir() or "/" in id or "\\" in id:
+            return None
+        for path in directory.glob(f"{glob.escape(id)}__*.json"):
+            record = self._read_experiment_file(path)
+            if record["id"] == id:
+                return record
+        return None
 
     def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
         """Store one new experiment record.
@@ -532,27 +541,31 @@ class Project:
             The stored record.
         """
         with FileLock(self.path / ".experiments.lock"):
-            for existing in self.experiments():
-                if existing["id"] == record["id"]:
-                    raise JournalConflictError(
-                        f"Experiment {record['id']!r} already exists.",
-                        current=existing,
+            if (existing := self.get_experiment(record["id"])) is not None:
+                raise JournalConflictError(
+                    f"Experiment {record['id']!r} already exists.",
+                    current=existing,
+                )
+            if (existing := self._experiment_with_stem(record["stem"])) is not None:
+                raise JournalConflictError(
+                    f"An experiment with stem {record['stem']!r} already exists.",
+                    current=existing,
+                )
+            if (
+                record["check_code"] is not None
+                and (
+                    existing := self._experiment_for_check(
+                        record["source_id"], record["check_code"]
                     )
-                if existing["stem"] == record["stem"]:
-                    raise JournalConflictError(
-                        f"An experiment with stem {record['stem']!r} already exists.",
-                        current=existing,
-                    )
-                if record["check_code"] is not None and (
-                    existing["check_code"] == record["check_code"]
-                    and existing["source_id"] == record["source_id"]
-                ):
-                    raise JournalConflictError(
-                        "An experiment already exists for "
-                        f"source {record['source_id']!r} and check "
-                        f"{record['check_code']!r}.",
-                        current=existing,
-                    )
+                )
+                is not None
+            ):
+                raise JournalConflictError(
+                    "An experiment already exists for "
+                    f"source {record['source_id']!r} and check "
+                    f"{record['check_code']!r}.",
+                    current=existing,
+                )
             written = cast(ExperimentRecord, {**record, "version": 1})
             self._write_experiment_file(written)
             return written
@@ -581,7 +594,7 @@ class Project:
             The stored record.
         """
         with FileLock(self.path / ".experiments.lock"):
-            stored = self._read_experiment(record["id"])
+            stored = self.get_experiment(record["id"])
             if stored is None:
                 raise KeyError(record["id"])
             if stored["status"] == record["status"]:
@@ -614,12 +627,31 @@ class Project:
             self._write_experiment_file(written)
             return written
 
-    def _read_experiment(self, experiment_id: str) -> ExperimentRecord | None:
-        """Return the record stored for this id, or None when the file is absent."""
-        path = self.path / "experiments" / f"{experiment_id}.json"
-        if not path.is_file():
-            return None
+    @staticmethod
+    def _read_experiment_file(path: Path) -> ExperimentRecord:
         return cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
+
+    def _experiment_with_stem(self, stem: str) -> ExperimentRecord | None:
+        directory = self.path / "experiments"
+        if not directory.is_dir():
+            return None
+        for path in directory.glob(f"*__{glob.escape(_check_name(stem))}.json"):
+            record = self._read_experiment_file(path)
+            if record["stem"] == stem:
+                return record
+        return None
+
+    def _experiment_for_check(
+        self, source_id: str | None, check_code: str
+    ) -> ExperimentRecord | None:
+        """Scan stored records for one matching ``source_id`` and ``check_code``."""
+        for existing in self.experiments():
+            if (
+                existing["check_code"] == check_code
+                and existing["source_id"] == source_id
+            ):
+                return existing
+        return None
 
     def _write_experiment_file(self, record: ExperimentRecord) -> None:
         """Write this record to its JSON file without exposing a partial write."""
@@ -629,7 +661,10 @@ class Project:
         try:
             with os.fdopen(descriptor, "w", encoding="UTF-8") as file:
                 file.write(json.dumps(record, indent=2))
-            os.replace(temporary, directory / f"{record['id']}.json")
+            os.replace(
+                temporary,
+                directory / f"{record['id']}__{_check_name(record['stem'])}.json",
+            )
         except Exception:
             if os.path.exists(temporary):
                 os.unlink(temporary)

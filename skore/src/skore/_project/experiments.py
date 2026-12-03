@@ -415,7 +415,7 @@ class Experiments:
         experiment : Experiment
             The handle for that record.
         """
-        for record in self._project._experiment_records():
-            if record["id"] == str(id):
-                return Experiment(self._project, **record)
-        raise KeyError(id)
+        record = self._project._experiment_record(str(id))
+        if record is None:
+            raise KeyError(id)
+        return Experiment(self._project, **record)
