@@ -4,10 +4,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any, Protocol
 
-from skore._project.types import ReportMetadata
-
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport
+    from skore._project.experiments import ExperimentRecord, OnSameStatus
+    from skore._project.types import ReportMetadata
 
 
 class ProjectBackend(Protocol):
@@ -22,6 +22,19 @@ class ProjectBackend(Protocol):
     def get(self, id: str) -> EstimatorReport | CrossValidationReport: ...
 
     def summarize(self) -> list[ReportMetadata]: ...
+
+    def experiments(self) -> list[ExperimentRecord]: ...
+
+    def get_experiment(self, id: str) -> ExperimentRecord | None: ...
+
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord: ...
+
+    def update_experiment(
+        self,
+        record: ExperimentRecord,
+        *,
+        on_same_status: OnSameStatus = "write",
+    ) -> ExperimentRecord: ...
 
     @staticmethod
     def delete(**kwargs: Any) -> None: ...

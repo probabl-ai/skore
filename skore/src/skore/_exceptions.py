@@ -1,5 +1,12 @@
 """Custom exceptions."""
 
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from skore._project.experiments import ExperimentRecord
+
 
 class InvalidProjectNameError(Exception):
     """The project name does not fit with one or more of the project name rules.
@@ -22,3 +29,17 @@ class ProjectPermissionError(Exception):
 
 class ProjectLoadError(Exception):
     """Failed to load project."""
+
+
+class JournalConflictError(RuntimeError):
+    """A journal write was based on an outdated record.
+
+    Attributes
+    ----------
+    current : dict
+        The stored record, including ``id``, ``status``, ``plan``, and ``version``.
+    """
+
+    def __init__(self, message: str, *, current: ExperimentRecord) -> None:
+        super().__init__(message)
+        self.current = current
