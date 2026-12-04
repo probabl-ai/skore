@@ -3,8 +3,7 @@
 import pandas as pd
 from pandas.testing import assert_frame_equal
 from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LinearRegression
-from sklearn.linear_model import LogisticRegression
+from sklearn.linear_model import LinearRegression, LogisticRegression
 from sklearn.model_selection import ShuffleSplit
 
 from skore import ComparisonReport, CrossValidationReport
@@ -201,10 +200,12 @@ def test_single_split_estimator_std_is_missing(regression_data):
     assert multi_std.notna().all()
 
 
-def test_compare_cross_validation_report_for_data_source_both(binary_classification_data):
-    """`data_source=both` displays correct results for comparison of crossvalidation report"""
+def test_compare_cross_validation_report_for_data_source_both(
+    binary_classification_data,
+):
+    """`data_source='both'` keeps train and test separate for comparison CV reports."""
     X, y = binary_classification_data
-    
+
     report_1 = CrossValidationReport(
         LogisticRegression(max_iter=1000), X, y, splitter=2
     )
@@ -213,7 +214,7 @@ def test_compare_cross_validation_report_for_data_source_both(binary_classificat
     )
 
     comparison_report = ComparisonReport({"model_1": report_1, "model_2": report_2})
-    result = comparision_report.summarize(data_source="both").frame()
+    result = comparison_report.metrics.summarize(data_source="both").frame()
 
     assert result.columns.tolist() == [
         "mean_model_1_(train)",
@@ -224,4 +225,4 @@ def test_compare_cross_validation_report_for_data_source_both(binary_classificat
         "std_model_1_(test)",
         "std_model_2_(train)",
         "std_model_2_(test)",
-        ]
+    ]
