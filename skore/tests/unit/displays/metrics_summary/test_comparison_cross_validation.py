@@ -3,9 +3,8 @@
 import pandas as pd
 from pandas.testing import assert_frame_equal
 from sklearn.dummy import DummyClassifier
-from sklearn.linear_model import LinearRegression, LogisticRegression
+from sklearn.linear_model import LinearRegression
 from sklearn.model_selection import ShuffleSplit
-
 from skore import ComparisonReport, CrossValidationReport
 
 
