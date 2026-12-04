@@ -284,7 +284,7 @@ def test_failed_run_releases_only_a_record_it_started(tmp_path, monkeypatch):
         lambda *args, **kwargs: real_evaluate(Ridge(random_state=0), *_data()),
     )
 
-    def fail_put(key, report):
+    def fail_put(key, report, *, context=None):
         raise RuntimeError("store failed")
 
     monkeypatch.setattr(project, "put", fail_put)

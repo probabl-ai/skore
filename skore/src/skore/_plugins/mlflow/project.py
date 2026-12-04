@@ -32,6 +32,11 @@ from sklearn.base import BaseEstimator
 from skore import CrossValidationReport, EstimatorReport
 from skore._plugins.serde import externalize, internalize
 from skore._project.experiments import ExperimentRecord, OnSameStatus
+from skore._project.journal import (
+    JournalRecord,
+    ModellingDecisionsRecord,
+    ProjectTextRecord,
+)
 
 from .reports import (
     Artifact,
@@ -199,7 +204,13 @@ class Project:
         """The ID of the MLflow experiment."""
         return self.__experiment_id
 
-    def put(self, key: str, report: EstimatorReport | CrossValidationReport) -> None:
+    def put(
+        self,
+        key: str,
+        report: EstimatorReport | CrossValidationReport,
+        *,
+        context: str | None = None,
+    ) -> None:
         """
         Put a key-report pair to the MLflow project.
 
@@ -209,12 +220,20 @@ class Project:
             The key to associate with ``report`` in the MLflow project.
         report : skore.EstimatorReport | skore.CrossValidationReport
             The report to associate with ``key`` in the MLflow project.
+        context : str or None, default=None
+            Report context. The MLflow backend does not store it.
 
         Raises
         ------
         TypeError
             If the combination of parameters are not valid.
+        NotImplementedError
+            If ``context`` is not ``None``.
         """
+        if context is not None:
+            raise NotImplementedError(
+                "The MLflow backend does not store report context."
+            )
         if not isinstance(key, str):
             raise TypeError(f"Key must be a string (found '{type(key)}').")
 
@@ -405,6 +424,32 @@ class Project:
     ) -> ExperimentRecord:
         """Replace an experiment record when ``version`` is current."""
         raise NotImplementedError("The MLflow backend does not store experiments.")
+
+    def journal(self) -> JournalRecord:
+        """Return the objective, context, and modelling decisions."""
+        raise NotImplementedError("The MLflow backend does not store the journal.")
+
+    def write_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the objective when ``version`` is still current."""
+        raise NotImplementedError("The MLflow backend does not store the journal.")
+
+    def write_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the context when ``version`` is still current."""
+        raise NotImplementedError("The MLflow backend does not store the journal.")
+
+    def write_modelling_decisions(
+        self, record: ModellingDecisionsRecord
+    ) -> ModellingDecisionsRecord:
+        """Store modelling decisions when ``record["version"]`` is still current."""
+        raise NotImplementedError("The MLflow backend does not store the journal.")
+
+    def report_context(self, report_id: str) -> str | None:
+        """Return the context stored beside ``report_id``."""
+        raise NotImplementedError("The MLflow backend does not store the journal.")
+
+    def write_report_context(self, report_id: str, text: str) -> None:
+        """Replace the context stored beside ``report_id``."""
+        raise NotImplementedError("The MLflow backend does not store the journal.")
 
     @staticmethod
     def delete(*, name: str, tracking_uri: str | None = None) -> None:
