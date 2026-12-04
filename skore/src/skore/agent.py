@@ -17,7 +17,7 @@ __all__ = ["create_experiment"]
 
 def create_experiment(
     project: Project,
-    stem: str,
+    name: str,
     question: str,
     *,
     status: Literal["aside", "backlog"] = "aside",
@@ -35,8 +35,8 @@ def create_experiment(
     ----------
     project : Project
         The :class:`~skore.Project` that stores the record.
-    stem : str
-        Unique report key. A duplicate stem is rejected.
+    name : str
+        Unique report key. A duplicate name is rejected.
     question : str
         The question the experiment answers.
     status : {"aside", "backlog"}, default="aside"
@@ -61,7 +61,7 @@ def create_experiment(
         normalize_record(
             {
                 "id": str(uuid7()),
-                "stem": stem,
+                "name": name,
                 "status": status,
                 "question": question,
                 "plan": plan,

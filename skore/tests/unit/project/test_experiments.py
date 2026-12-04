@@ -27,7 +27,7 @@ def test_lifecycle(tmp_path):
     """A record moves from aside through backlog and running to history."""
     project = _project(tmp_path)
     experiment = create_experiment(project, " encoding ", " Does encoding help? ")
-    assert experiment.stem == "encoding"
+    assert experiment.name == "encoding"
     assert experiment.question == "Does encoding help?"
     assert experiment.status == "aside"
     assert experiment.version == 1
@@ -99,7 +99,7 @@ def test_run_from_backlog_and_abandon(tmp_path):
 def test_forbidden_transitions(tmp_path):
     """A fresh handle cannot make a transition its status forbids."""
     project = _project(tmp_path)
-    aside = create_experiment(project, "stem", "question")
+    aside = create_experiment(project, "name", "question")
     with pytest.raises(ValueError):
         aside.start()
     with pytest.raises(ValueError):
@@ -125,7 +125,7 @@ def test_forbidden_transitions(tmp_path):
 def test_same_target_decide_and_promote_do_not_write(tmp_path):
     """Deciding or promoting to the current status does not write."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question", plan="first")
+    experiment = create_experiment(project, "name", "question", plan="first")
     other = project.experiments.get(experiment.id)
 
     discarded = experiment.decide("discarded")
@@ -145,7 +145,7 @@ def test_same_target_decide_and_promote_do_not_write(tmp_path):
 def test_start_on_a_running_record_conflicts(tmp_path):
     """A second start conflicts and reports the running record."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question", status="backlog")
+    experiment = create_experiment(project, "name", "question", status="backlog")
     other = project.experiments.get(experiment.id)
     running = experiment.start()
 
@@ -161,7 +161,7 @@ def test_start_on_a_running_record_conflicts(tmp_path):
 def test_stale_run_stores_no_second_report(tmp_path):
     """A second run from the handle that already finished stores no report."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question", status="backlog")
+    experiment = create_experiment(project, "name", "question", status="backlog")
     running = experiment.start()
     X, y = _data()
     running.run(Ridge(random_state=0), X, y)
@@ -177,7 +177,7 @@ def test_stale_run_stores_no_second_report(tmp_path):
 def test_stale_plan_and_promote_conflict(tmp_path):
     """A write from a stale handle conflicts with the stored record."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question")
+    experiment = create_experiment(project, "name", "question")
     other = project.experiments.get(experiment.id)
     planned = experiment.update_plan("one")
 
@@ -195,19 +195,19 @@ def test_stale_plan_and_promote_conflict(tmp_path):
     assert caught.value.current["status"] == "discarded"
 
 
-def test_duplicate_stem_and_check_raise(tmp_path):
-    """A repeated stem or source and check conflicts with the stored record."""
+def test_duplicate_name_and_check_raise(tmp_path):
+    """A repeated name or source and check conflicts with the stored record."""
     project = _project(tmp_path)
     experiment = create_experiment(
         project,
-        "stem",
+        "name",
         "question",
         source_id="report-1",
         check_code="LowScore",
     )
 
     with pytest.raises(JournalConflictError) as caught:
-        create_experiment(project, "stem", "another question")
+        create_experiment(project, "name", "another question")
     assert caught.value.current["id"] == experiment.id
 
     with pytest.raises(JournalConflictError) as caught:
@@ -237,17 +237,17 @@ def test_blank_fields_and_unknown_status(tmp_path):
     with pytest.raises(ValueError):
         create_experiment(project, "  ", "question")
     with pytest.raises(ValueError):
-        create_experiment(project, "stem", "  ")
+        create_experiment(project, "name", "  ")
     with pytest.raises(ValueError):
-        create_experiment(project, "stem", "question", plan="  ")
+        create_experiment(project, "name", "question", plan="  ")
     with pytest.raises(ValueError):
-        create_experiment(project, "stem", "question", source_id="  ")
+        create_experiment(project, "name", "question", source_id="  ")
     with pytest.raises(ValueError):
-        create_experiment(project, "stem", "question", check_code="  ")
+        create_experiment(project, "name", "question", check_code="  ")
     with pytest.raises(ValueError):
-        create_experiment(project, "stem", "question", status="running")
+        create_experiment(project, "name", "question", status="running")
 
-    experiment = create_experiment(project, "stem", "question", status="backlog")
+    experiment = create_experiment(project, "name", "question", status="backlog")
     with pytest.raises(ValueError):
         experiment.update_plan("  ")
     with pytest.raises(ValueError):
@@ -314,7 +314,7 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
     project = _project(tmp_path)
     assert list(project.experiments.frame().columns) == [
         "id",
-        "stem",
+        "name",
         "status",
         "question",
         "plan",
@@ -328,7 +328,7 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
     first = create_experiment(project, "first", "one")
     assert project.experiments.frame().empty is False
     second = create_experiment(project, "second", "two", plan="do it")
-    assert project.experiments.frame()["stem"].tolist() == ["first", "second"]
+    assert project.experiments.frame()["name"].tolist() == ["first", "second"]
     assert project.experiments.get(first.id) == first
     assert project.experiments.get(second.id).created_at >= first.created_at
     for bad_id in ("*", first.id[:8], f"{first.id[:-1]}?", "../missing"):
@@ -336,23 +336,23 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
             project.experiments.get(bad_id)
 
 
-def test_similar_stems_do_not_collide(tmp_path):
-    """Stems with matching sanitized names or suffixes stay distinct."""
+def test_similar_names_do_not_collide(tmp_path):
+    """Names with matching sanitized values or suffixes stay distinct."""
     project = _project(tmp_path)
     slash = create_experiment(project, "a/b", "slash")
     space = create_experiment(project, "a b", "space")
     compound = create_experiment(project, "foo__bar", "compound")
     suffix = create_experiment(project, "bar", "suffix")
-    assert project.experiments.get(slash.id).stem == "a/b"
-    assert project.experiments.get(space.id).stem == "a b"
-    assert project.experiments.get(compound.id).stem == "foo__bar"
-    assert project.experiments.get(suffix.id).stem == "bar"
+    assert project.experiments.get(slash.id).name == "a/b"
+    assert project.experiments.get(space.id).name == "a b"
+    assert project.experiments.get(compound.id).name == "foo__bar"
+    assert project.experiments.get(suffix.id).name == "bar"
 
 
 def test_concurrent_start(tmp_path):
     """Two concurrent starts of one record produce one success and one conflict."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question", status="backlog")
+    experiment = create_experiment(project, "name", "question", status="backlog")
 
     def start():
         try:
@@ -375,7 +375,7 @@ def test_concurrent_start(tmp_path):
 def test_storage_rejects_a_bad_record(tmp_path):
     """The store rejects a duplicate id, a missing id, and an illegal move."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question")
+    experiment = create_experiment(project, "name", "question")
     assert experiment.updated_at
 
     with pytest.raises(JournalConflictError, match="already exists"):
@@ -397,7 +397,7 @@ def test_storage_rejects_a_bad_record(tmp_path):
 def test_failed_write_removes_the_temporary_file(tmp_path, monkeypatch):
     """A failed write removes its temporary file and leaves the stored record."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "stem", "question")
+    experiment = create_experiment(project, "name", "question")
     directory = project._Project__project.path / "experiments"
 
     def fail_replace(source, destination):

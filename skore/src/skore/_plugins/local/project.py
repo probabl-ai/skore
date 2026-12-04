@@ -546,9 +546,9 @@ class Project:
                     f"Experiment {record['id']!r} already exists.",
                     current=existing,
                 )
-            if (existing := self._experiment_with_stem(record["stem"])) is not None:
+            if (existing := self._experiment_with_name(record["name"])) is not None:
                 raise JournalConflictError(
-                    f"An experiment with stem {record['stem']!r} already exists.",
+                    f"An experiment with name {record['name']!r} already exists.",
                     current=existing,
                 )
             if (
@@ -602,17 +602,17 @@ class Project:
                     return stored
                 if on_same_status == "conflict":
                     raise JournalConflictError(
-                        f"Experiment {record['stem']!r} is already {stored['status']}.",
+                        f"Experiment {record['name']!r} is already {stored['status']}.",
                         current=stored,
                     )
             if stored["version"] != record["version"]:
                 raise JournalConflictError(
-                    f"Experiment {record['stem']!r} changed since it was read.",
+                    f"Experiment {record['name']!r} changed since it was read.",
                     current=stored,
                 )
             if not is_transition_allowed(stored["status"], record["status"]):
                 raise ValueError(
-                    f"Cannot move experiment {record['stem']!r} from "
+                    f"Cannot move experiment {record['name']!r} from "
                     f"{stored['status']!r} to {record['status']!r}."
                 )
             written = cast(
@@ -631,13 +631,13 @@ class Project:
     def _read_experiment_file(path: Path) -> ExperimentRecord:
         return cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
 
-    def _experiment_with_stem(self, stem: str) -> ExperimentRecord | None:
+    def _experiment_with_name(self, name: str) -> ExperimentRecord | None:
         directory = self.path / "experiments"
         if not directory.is_dir():
             return None
-        for path in directory.glob(f"*__{glob.escape(_check_name(stem))}.json"):
+        for path in directory.glob(f"*__{glob.escape(_check_name(name))}.json"):
             record = self._read_experiment_file(path)
-            if record["stem"] == stem:
+            if record["name"] == name:
                 return record
         return None
 
@@ -663,7 +663,7 @@ class Project:
                 file.write(json.dumps(record, indent=2))
             os.replace(
                 temporary,
-                directory / f"{record['id']}__{_check_name(record['stem'])}.json",
+                directory / f"{record['id']}__{_check_name(record['name'])}.json",
             )
         except Exception:
             if os.path.exists(temporary):

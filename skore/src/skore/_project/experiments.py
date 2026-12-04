@@ -28,7 +28,7 @@ class ExperimentRecord(TypedDict):
     """
 
     id: str
-    stem: str
+    name: str
     status: ExperimentStatus
     question: str
     plan: str | None
@@ -42,7 +42,7 @@ class ExperimentRecord(TypedDict):
 
 EXPERIMENT_COLUMNS = (
     "id",
-    "stem",
+    "name",
     "status",
     "question",
     "plan",
@@ -79,27 +79,27 @@ def normalize_record(
             f"Unknown experiment status {status!r}. Expected one of "
             f"{sorted(get_args(ExperimentStatus))}."
         )
-    stem = str(record["stem"]).strip()
+    name = str(record["name"]).strip()
     question = str(record["question"]).strip()
-    if not stem:
-        raise ValueError("An experiment stem is required.")
+    if not name:
+        raise ValueError("An experiment name is required.")
     if not question:
         raise ValueError("An experiment question is required.")
     optional: dict[str, str | None] = {}
-    for name in ("plan", "source_id", "check_code", "abandon_reason"):
-        value = record.get(name)
+    for key in ("plan", "source_id", "check_code", "abandon_reason"):
+        value = record.get(key)
         if value is None:
-            optional[name] = None
+            optional[key] = None
         else:
             stripped = str(value).strip()
             if not stripped:
-                raise ValueError(f"Experiment {name!r} cannot be blank.")
-            optional[name] = stripped
+                raise ValueError(f"Experiment {key!r} cannot be blank.")
+            optional[key] = stripped
     if status == "abandoned" and optional["abandon_reason"] is None:
         raise ValueError("abandon() requires a reason.")
     return {
         "id": str(record["id"]),
-        "stem": stem,
+        "name": name,
         "status": status,
         "question": question,
         "plan": optional["plan"],
@@ -135,7 +135,7 @@ class Experiment:
     id : str
         The UUID7 of this experiment. Once :meth:`run` stores a report, that
         report carries the same id.
-    stem : str
+    name : str
         The key under which :meth:`run` stores the report.
     status : ExperimentStatus
         Where this experiment sits.
@@ -159,7 +159,7 @@ class Experiment:
 
     _project: Project = field(repr=False, compare=False)
     id: str
-    stem: str
+    name: str
     status: ExperimentStatus
     question: str
     plan: str | None
@@ -354,7 +354,7 @@ class Experiment:
         stored = current._project.experiments.get(current.id)
         if stored.version != current.version:
             raise JournalConflictError(
-                f"Experiment {current.stem!r} changed since it was read.",
+                f"Experiment {current.name!r} changed since it was read.",
                 current=stored._record,
             )
         try:
@@ -362,7 +362,7 @@ class Experiment:
             if not isinstance(report, EstimatorReport | CrossValidationReport):
                 raise TypeError("run() stores an estimator or cross-validation report.")
             report._metadata["id"] = current.id
-            current._project.put(current.stem, report)
+            current._project.put(current.name, report)
         except Exception:
             if self.status == "backlog":
                 current.release()
@@ -384,7 +384,7 @@ class Experiments:
     def frame(self) -> DataFrame:
         """Return the stored columns, one row per experiment, ordered by creation time.
 
-        The columns are ``id``, ``stem``, ``status``, ``question``, ``plan``,
+        The columns are ``id``, ``name``, ``status``, ``question``, ``plan``,
         ``source_id``, ``check_code``, ``abandon_reason``, ``version``,
         ``created_at``, and ``updated_at``. An empty project returns a frame
         with those columns and no rows.

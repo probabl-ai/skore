@@ -48,7 +48,7 @@ class TestLocalProjectContract:
             project, "baseline", "What does the mean predict?"
         )
         assert project.experiments.get(experiment.id).status == "aside"
-        assert project.experiments.frame()["stem"].tolist() == ["baseline"]
+        assert project.experiments.frame()["name"].tolist() == ["baseline"]
 
         summary = project.summarize()
         assert isinstance(summary, Summary)
