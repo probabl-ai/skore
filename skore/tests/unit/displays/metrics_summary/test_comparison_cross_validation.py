@@ -214,4 +214,3 @@ def test_data_source_both(comparison_cross_validation_reports_binary_classificat
         "std_dummyclassifier_2_(train)",
         "std_dummyclassifier_2_(test)",
     ]
-    ]
