@@ -35,6 +35,7 @@ from skore._cli.runtime import is_non_interactive
 from skore._cli.skore import apply_hub_uri, resolve_hub_uri
 from skore._cli.style import action_required, console
 from skore._plugins.hub.authentication import HOST_ENV_VAR_NAME
+from skore._plugins.hub.authentication.host import normalize, resolve
 
 if TYPE_CHECKING:
     from skore._plugins.hub.authentication.registry.distant import Workspace
@@ -103,8 +104,13 @@ def _api_key_for(config: SkoreConfig, *, login_timeout: int) -> str:
 
 
 def _matches_saved_host(saved_host: str, host: str | None) -> bool:
-    """Return whether ``host`` names the already resolved ``saved_host``."""
-    return host is None or host.rstrip("/") == saved_host.rstrip("/")
+    """Return whether ``host`` refers to the same Hub as ``saved_host``."""
+    if host is None:
+        return True
+    normalized_saved = normalize(saved_host)
+    if normalize(host) == normalized_saved:
+        return True
+    return normalize(resolve(host)) == normalized_saved
 
 
 def _resolve_membership(memberships: list[Workspace]) -> Workspace:
