@@ -199,19 +199,6 @@ def test_single_split_estimator_std_is_missing(regression_data):
     assert multi_std.notna().all()
 
 
-def test_compare_cross_validation_report_for_data_source_both(
-    binary_classification_data,
-):
-    """`data_source='both'` keeps train and test separate for comparison CV reports."""
-    X, y = binary_classification_data
-
-    report_1 = CrossValidationReport(
-        LogisticRegression(max_iter=1000), X, y, splitter=2
-    )
-    report_2 = CrossValidationReport(
-        LogisticRegression(C=0.01, max_iter=1000), X, y, splitter=2
-    )
-
 def test_data_source_both(comparison_cross_validation_reports_binary_classification):
     """``data_source="both"`` keeps train and test columns separate."""
     report = comparison_cross_validation_reports_binary_classification
