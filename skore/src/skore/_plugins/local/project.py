@@ -9,7 +9,7 @@ import warnings
 from datetime import UTC, datetime
 from pathlib import Path
 from tempfile import mkstemp
-from typing import Any, cast
+from typing import Any, Literal, cast
 
 import joblib
 import numpy as np
@@ -24,8 +24,42 @@ from skore._project.experiments import (
     is_transition_allowed,
 )
 from skore._project.git import git_repo_root
+from skore._project.journal import (
+    JournalRecord,
+    ModellingDecisionsRecord,
+    ProjectTextRecord,
+)
 from skore._utils.cache_key import deep_key_sanitize
 from skore._utils.skrub import SKRUB_Y_KEY
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` by renaming a temporary file into place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = mkstemp(dir=path.parent, prefix=".", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="UTF-8") as file:
+            file.write(text)
+        os.replace(temporary, path)
+    except Exception:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
+
+
+def _empty_journal() -> JournalRecord:
+    """Return the journal of a project that has not stored one."""
+    return {
+        "objective": {"text": "", "version": 0, "updated_at": None},
+        "context": {"text": "", "version": 0, "updated_at": None},
+        "modelling_decisions": {
+            "status": "missing",
+            "revised_on": None,
+            "values": {},
+            "version": 0,
+            "updated_at": None,
+        },
+    }
 
 
 def _check_name(name: Any) -> str:
@@ -467,7 +501,13 @@ class Project:
             f"Project(name='{self.name}', mode='local', workspace='{self.workspace}')"
         )
 
-    def put(self, key: str, report: EstimatorReport | CrossValidationReport) -> Path:
+    def put(
+        self,
+        key: str,
+        report: EstimatorReport | CrossValidationReport,
+        *,
+        context: str | None = None,
+    ) -> Path:
         """
         Put a key-report pair to the local project.
 
@@ -480,15 +520,21 @@ class Project:
             The key to associate with ``report`` in the local project.
         report : skore.EstimatorReport | skore.CrossValidationReport
             The report to associate with ``key`` in the local project.
+        context : str or None, default=None
+            Text written to ``context.md`` in the report directory. ``None``
+            stores nothing.
 
         Returns
         -------
         Path
             The path to the directory where the report was stored.
         """
-        return _write_report(
+        output_dir = _write_report(
             report, workspace=self.workspace, project_name=self.name, name=key
         )
+        if context is not None:
+            _atomic_write(output_dir / "context.md", context)
+        return output_dir
 
     def get(self, report_id: str) -> EstimatorReport | CrossValidationReport:
         """Get a persisted report by its ID."""
@@ -670,6 +716,154 @@ class Project:
             if os.path.exists(temporary):
                 os.unlink(temporary)
             raise
+
+    def journal(self) -> JournalRecord:
+        """Return the objective, context, and modelling decisions."""
+        return self._read_journal()
+
+    def write_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the objective when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The objective to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored objective.
+        """
+        return self._write_text("objective", text, version)
+
+    def write_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the context when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The context to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored context.
+        """
+        return self._write_text("context", text, version)
+
+    def write_modelling_decisions(
+        self, record: ModellingDecisionsRecord
+    ) -> ModellingDecisionsRecord:
+        """Store modelling decisions when ``record["version"]`` is still current.
+
+        Parameters
+        ----------
+        record : ModellingDecisionsRecord
+            The decisions to store. ``version`` is checked and incremented, and
+            ``updated_at`` is replaced.
+
+        Returns
+        -------
+        record : ModellingDecisionsRecord
+            The stored decisions.
+        """
+        with FileLock(self.path / ".journal.lock"):
+            journal = self._read_journal()
+            current = journal["modelling_decisions"]
+            if current["version"] != record["version"]:
+                raise JournalConflictError(
+                    "The modelling decisions changed since they were read.",
+                    current=current,
+                )
+            written: ModellingDecisionsRecord = {
+                "status": record["status"],
+                "revised_on": record["revised_on"],
+                "values": record["values"],
+                "version": current["version"] + 1,
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+            journal["modelling_decisions"] = written
+            self._write_journal(journal)
+            return written
+
+    def report_context(self, report_id: str) -> str | None:
+        """Return the context stored beside ``report_id``.
+
+        Parameters
+        ----------
+        report_id : str
+            The id of a stored report.
+
+        Returns
+        -------
+        context : str or None
+            The contents of ``context.md``, or ``None`` when the report has none.
+        """
+        path = self._report_directory(report_id) / "context.md"
+        if not path.is_file():
+            return None
+        return path.read_text(encoding="UTF-8")
+
+    def write_report_context(self, report_id: str, text: str) -> None:
+        """Replace the context stored beside ``report_id``.
+
+        The last write wins. This does not check a version.
+
+        Parameters
+        ----------
+        report_id : str
+            The id of a stored report.
+        text : str
+            The context to store.
+        """
+        _atomic_write(self._report_directory(report_id) / "context.md", text)
+
+    def _read_journal(self) -> JournalRecord:
+        """Return the stored journal, or an empty one when the file is absent."""
+        path = self.path / "journal.json"
+        if not path.is_file():
+            return _empty_journal()
+        return cast(JournalRecord, json.loads(path.read_text(encoding="UTF-8")))
+
+    def _write_journal(self, journal: JournalRecord) -> None:
+        """Replace ``journal.json`` without exposing a partial write."""
+        _atomic_write(self.path / "journal.json", json.dumps(journal, indent=2))
+
+    def _write_text(
+        self, key: Literal["objective", "context"], text: str, version: int
+    ) -> ProjectTextRecord:
+        """Store one text record when ``version`` is still current."""
+        with FileLock(self.path / ".journal.lock"):
+            journal = self._read_journal()
+            current = journal[key]
+            if current["version"] != version:
+                raise JournalConflictError(
+                    f"The {key} changed since it was read.",
+                    current=current,
+                )
+            written: ProjectTextRecord = {
+                "text": text,
+                "version": current["version"] + 1,
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+            journal[key] = written
+            self._write_journal(journal)
+            return written
+
+    def _report_directory(self, report_id: str) -> Path:
+        """Return the directory of the stored report ``report_id``."""
+        if "/" in report_id or "\\" in report_id:
+            raise KeyError(report_id)
+        matches = sorted(
+            (self.path / "reports").glob(f"*__id_{glob.escape(report_id)}__*")
+        )
+        if not matches:
+            raise KeyError(report_id)
+        return matches[-1]
 
     @staticmethod
     def delete(*, name: str, workspace: str | Path) -> None:

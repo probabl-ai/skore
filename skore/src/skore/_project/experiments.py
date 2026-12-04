@@ -327,7 +327,8 @@ class Experiment:
         From the backlog, the record is moved to ``running`` first. A failure of
         evaluation or storage then moves that record back to the backlog. A
         record that was already running stays running when evaluation or
-        storage fails. On success the record moves to ``history``.
+        storage fails. On success the record moves to ``history``. The plan is
+        copied into the report context and left unchanged on the record.
 
         Parameters
         ----------
@@ -362,7 +363,7 @@ class Experiment:
             if not isinstance(report, EstimatorReport | CrossValidationReport):
                 raise TypeError("run() stores an estimator or cross-validation report.")
             report._metadata["id"] = current.id
-            current._project.put(current.name, report)
+            current._project.put(current.name, report, context=current.plan)
         except Exception:
             if self.status == "backlog":
                 current.release()

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from skore._project.experiments import ExperimentRecord
+    from skore._project.journal import ModellingDecisionsRecord, ProjectTextRecord
 
 
 class InvalidProjectNameError(Exception):
@@ -37,9 +38,17 @@ class JournalConflictError(RuntimeError):
     Attributes
     ----------
     current : dict
-        The stored record, including ``id``, ``status``, ``plan``, and ``version``.
+        The stored record. An experiment record includes ``id``, ``status``,
+        ``plan``, and ``version``. A text record includes ``text`` and
+        ``version``. Modelling decisions include ``status``, ``revised_on``,
+        ``values``, and ``version``.
     """
 
-    def __init__(self, message: str, *, current: ExperimentRecord) -> None:
+    def __init__(
+        self,
+        message: str,
+        *,
+        current: ExperimentRecord | ProjectTextRecord | ModellingDecisionsRecord,
+    ) -> None:
         super().__init__(message)
         self.current = current

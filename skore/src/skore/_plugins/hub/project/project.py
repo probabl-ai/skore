@@ -24,6 +24,11 @@ from skore._plugins.hub.json import dumps
 
 if TYPE_CHECKING:
     from skore._project.experiments import ExperimentRecord, OnSameStatus
+    from skore._project.journal import (
+        JournalRecord,
+        ModellingDecisionsRecord,
+        ProjectTextRecord,
+    )
 
     P = ParamSpec("P")
     R = TypeVar("R")
@@ -256,7 +261,13 @@ class Project:
         """The host of the project."""
         return self.__host
 
-    def put(self, key: str, report: EstimatorReport | CrossValidationReport) -> None:
+    def put(
+        self,
+        key: str,
+        report: EstimatorReport | CrossValidationReport,
+        *,
+        context: str | None = None,
+    ) -> None:
         """
         Put a key-report pair to the hub project.
 
@@ -269,12 +280,18 @@ class Project:
             The key to associate with ``report`` in the hub project.
         report : skore.EstimatorReport | skore.CrossValidationReport
             The report to associate with ``key`` in the hub project.
+        context : str or None, default=None
+            Report context. The hub backend does not store it.
 
         Raises
         ------
         TypeError
             If the combination of parameters are not valid.
+        NotImplementedError
+            If ``context`` is not ``None``.
         """
+        if context is not None:
+            raise NotImplementedError("The hub backend does not store report context.")
         import skore
         from skore._plugins.hub.report import (
             CrossValidationReportPayload,
@@ -498,6 +515,32 @@ class Project:
     ) -> ExperimentRecord:
         """Replace an experiment record when ``version`` is current."""
         raise NotImplementedError("The hub backend does not store experiments.")
+
+    def journal(self) -> JournalRecord:
+        """Return the objective, context, and modelling decisions."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the objective when ``version`` is still current."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the context when ``version`` is still current."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_modelling_decisions(
+        self, record: ModellingDecisionsRecord
+    ) -> ModellingDecisionsRecord:
+        """Store modelling decisions when ``record["version"]`` is still current."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def report_context(self, report_id: str) -> str | None:
+        """Return the context stored beside ``report_id``."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_report_context(self, report_id: str, text: str) -> None:
+        """Replace the context stored beside ``report_id``."""
+        raise NotImplementedError("The hub backend does not store the journal.")
 
     @staticmethod
     @ensure_host_is_valid
