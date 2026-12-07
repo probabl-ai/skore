@@ -344,10 +344,10 @@ class Project:
         return self.__project.write_context(text, version)
 
     def _write_modelling_decisions(
-        self, record: ModellingDecisionsRecord
+        self, values: dict[str, str | None], version: int
     ) -> ModellingDecisionsRecord:
-        """Store modelling decisions and return the stored record."""
-        return self.__project.write_modelling_decisions(record)
+        """Store modelling decisions at ``version`` and return the stored record."""
+        return self.__project.write_modelling_decisions(values, version)
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """

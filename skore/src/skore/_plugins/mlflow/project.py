@@ -424,9 +424,9 @@ class Project:
         raise NotImplementedError("The MLflow backend does not store the journal.")
 
     def write_modelling_decisions(
-        self, record: ModellingDecisionsRecord
+        self, values: dict[str, str | None], version: int
     ) -> ModellingDecisionsRecord:
-        """Store modelling decisions when ``record["version"]`` is still current."""
+        """Store modelling decisions when ``version`` is still current."""
         raise NotImplementedError("The MLflow backend does not store the journal.")
 
     @staticmethod

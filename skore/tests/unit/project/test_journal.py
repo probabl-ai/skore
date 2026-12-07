@@ -26,9 +26,8 @@ def test_records_start_empty_and_keep_null_values(tmp_path):
     assert project.objective.text == ""
     assert project.objective.version == 0
     assert project.context.version == 0
-    assert project.modelling_decisions.status == "missing"
-    assert project.modelling_decisions.revised_on is None
     assert project.modelling_decisions.values == {}
+    assert project.modelling_decisions.version == 0
     assert not (_backend_path(project) / "journal.json").exists()
 
     context = project.context
@@ -40,30 +39,23 @@ def test_records_start_empty_and_keep_null_values(tmp_path):
     assert project.objective.text == "Predict prices."
 
     decisions = project.modelling_decisions.update(
-        status="draft",
-        values={"metric": "roc_auc", "horizon": None, "baseline_note": ""},
+        {"metric": "roc_auc", "horizon": None, "baseline_note": ""}
     )
-    assert decisions.status == "draft"
     assert decisions.version == 1
     assert decisions.values == {
         "metric": "roc_auc",
         "horizon": None,
         "baseline_note": "",
     }
-    dated = decisions.update(status="locked", revised_on=" 2026-11-30 ")
-    assert dated.revised_on == "2026-11-30"
-    assert dated.values["horizon"] is None
-    cleared = dated.update(revised_on=None)
-    assert cleared.revised_on is None
-    assert cleared.status == "locked"
-    assert cleared.version == dated.version + 1
-    assert cleared.update().version == cleared.version
+    updated = decisions.update({"metric": "rmse", "horizon": None})
+    assert updated.version == 2
+    assert updated.values == {"metric": "rmse", "horizon": None}
 
     payload = json.loads(
         (_backend_path(project) / "journal.json").read_text(encoding="UTF-8")
     )
     assert payload["modelling_decisions"]["values"]["horizon"] is None
-    assert payload["modelling_decisions"]["values"]["baseline_note"] == ""
+    assert payload["modelling_decisions"]["values"]["metric"] == "rmse"
     assert payload["objective"]["text"] == "Predict prices."
 
 
@@ -87,31 +79,24 @@ def test_stale_record_writes_conflict(tmp_path):
 
     first_decisions = project.modelling_decisions
     second_decisions = project.modelling_decisions
-    fresh = first_decisions.update(
-        status="draft", values={"metric": "roc_auc", "horizon": None}
-    )
+    fresh = first_decisions.update({"metric": "roc_auc", "horizon": None})
     with pytest.raises(JournalConflictError):
-        second_decisions.update(status="locked", values={"metric": "rmse"})
-    assert project.modelling_decisions.status == "draft"
-    assert project.modelling_decisions.values["horizon"] is None
+        second_decisions.update({"metric": "rmse"})
+    assert project.modelling_decisions.values == {"metric": "roc_auc", "horizon": None}
     assert project.modelling_decisions.version == fresh.version
 
 
 def test_invalid_records_are_rejected(tmp_path):
-    """Bad types and an unknown status are rejected before a write."""
+    """Bad types are rejected before a write."""
     project = _project(tmp_path)
     with pytest.raises(TypeError):
         project.objective.update(None)
-    with pytest.raises(ValueError, match="status"):
-        project.modelling_decisions.update(status="nope")
     with pytest.raises(TypeError):
-        project.modelling_decisions.update(revised_on=1)
+        project.modelling_decisions.update(["metric"])
     with pytest.raises(TypeError):
-        project.modelling_decisions.update(values=["metric"])
+        project.modelling_decisions.update({1: "roc_auc"})
     with pytest.raises(TypeError):
-        project.modelling_decisions.update(values={1: "roc_auc"})
-    with pytest.raises(TypeError):
-        project.modelling_decisions.update(values={"metric": 1})
+        project.modelling_decisions.update({"metric": 1})
     assert project.objective.version == 0
     assert project.modelling_decisions.version == 0
 

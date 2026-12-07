@@ -42,7 +42,7 @@ def create_experiment(
     status : {"aside", "backlog"}, default="aside"
         The status of the new record.
     notes : str or None, default=None
-        Experiment notes (design note and optional results), or ``None``.
+        Experiment notes, or ``None``.
     source_id : str or None, default=None
         Report or experiment id that raised this record, or ``None``.
     check_code : str or None, default=None

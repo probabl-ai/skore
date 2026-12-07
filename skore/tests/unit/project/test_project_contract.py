@@ -55,7 +55,7 @@ class TestLocalProjectContract:
         assert objective.text == "Predict prices."
         assert project.objective.version == 1
         decisions = project.modelling_decisions.update(
-            status="draft", values={"metric": "r2", "horizon": None}
+            {"metric": "r2", "horizon": None}
         )
         assert decisions.values["horizon"] is None
         assert project.modelling_decisions.values["metric"] == "r2"
@@ -120,7 +120,7 @@ class TestMlflowProjectContract:
         with pytest.raises(NotImplementedError):
             assert project.context.text is not None
         with pytest.raises(NotImplementedError):
-            assert project.modelling_decisions.status is not None
+            assert project.modelling_decisions.values is not None
 
         project.put("first", regression_report)
         project.put("second", second_regression_report)
@@ -209,7 +209,7 @@ class TestHubProjectContract:
         with pytest.raises(NotImplementedError):
             assert project.context.text is not None
         with pytest.raises(NotImplementedError):
-            assert project.modelling_decisions.status is not None
+            assert project.modelling_decisions.values is not None
 
         project.put("first", regression_report)
 

@@ -53,8 +53,6 @@ def _empty_journal() -> JournalRecord:
         "objective": {"text": "", "version": 0, "updated_at": None},
         "context": {"text": "", "version": 0, "updated_at": None},
         "modelling_decisions": {
-            "status": "missing",
-            "revised_on": None,
             "values": {},
             "version": 0,
             "updated_at": None,
@@ -737,15 +735,16 @@ class Project:
         return self._write_text("context", text, version)
 
     def write_modelling_decisions(
-        self, record: ModellingDecisionsRecord
+        self, values: dict[str, str | None], version: int
     ) -> ModellingDecisionsRecord:
-        """Store modelling decisions when ``record["version"]`` is still current.
+        """Store modelling decisions when ``version`` is still current.
 
         Parameters
         ----------
-        record : ModellingDecisionsRecord
-            The decisions to store. ``version`` is checked and incremented, and
-            ``updated_at`` is replaced.
+        values : dict[str, str or None]
+            The decisions map to store.
+        version : int
+            The version this write is based on.
 
         Returns
         -------
@@ -755,14 +754,12 @@ class Project:
         with FileLock(self.path / ".journal.lock"):
             journal = self._read_journal()
             current = journal["modelling_decisions"]
-            if current["version"] != record["version"]:
+            if current["version"] != version:
                 raise JournalConflictError(
                     "The modelling decisions changed since they were read."
                 )
             written: ModellingDecisionsRecord = {
-                "status": record["status"],
-                "revised_on": record["revised_on"],
-                "values": record["values"],
+                "values": values,
                 "version": current["version"] + 1,
                 "updated_at": datetime.now(UTC).isoformat(),
             }

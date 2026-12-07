@@ -48,7 +48,7 @@ class ProjectBackend(Protocol):
     def write_context(self, text: str, version: int) -> ProjectTextRecord: ...
 
     def write_modelling_decisions(
-        self, record: ModellingDecisionsRecord
+        self, values: dict[str, str | None], version: int
     ) -> ModellingDecisionsRecord: ...
 
     @staticmethod

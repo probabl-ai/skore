@@ -142,7 +142,7 @@ class Experiment:
     question : str
         The question this experiment is meant to answer.
     notes : str or None
-        Design note and optional results for this experiment, or ``None``.
+        Notes for this experiment, or ``None``.
     source_id : str or None
         The report or experiment id that raised this record, when one did.
     check_code : str or None
