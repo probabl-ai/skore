@@ -198,3 +198,20 @@ def test_single_split_estimator_std_is_missing(regression_data):
     assert single_std.dtype == pd.Float64Dtype()
     assert single_std.isna().all()
     assert multi_std.notna().all()
+
+
+def test_data_source_both(comparison_cross_validation_reports_binary_classification):
+    """``data_source="both"`` keeps train and test columns separate."""
+    report = comparison_cross_validation_reports_binary_classification
+    result = report.metrics.summarize(data_source="both").frame()
+
+    assert result.columns.tolist() == [
+        "mean_dummyclassifier_1_(train)",
+        "mean_dummyclassifier_1_(test)",
+        "mean_dummyclassifier_2_(train)",
+        "mean_dummyclassifier_2_(test)",
+        "std_dummyclassifier_1_(train)",
+        "std_dummyclassifier_1_(test)",
+        "std_dummyclassifier_2_(train)",
+        "std_dummyclassifier_2_(test)",
+    ]

@@ -1,18 +1,28 @@
 import contextlib
+import glob
 import json
 import os
 import pickle
 import re
 import shutil
 import warnings
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from tempfile import mkstemp
+from typing import Any, cast
 
 import joblib
 import numpy as np
 import pandas as pd
+from filelock import FileLock
 
 from skore import CrossValidationReport, EstimatorReport
+from skore._exceptions import JournalConflictError
+from skore._project.experiments import (
+    ExperimentRecord,
+    OnSameStatus,
+    is_transition_allowed,
+)
 from skore._project.git import git_repo_root
 from skore._utils.cache_key import deep_key_sanitize
 from skore._utils.skrub import SKRUB_Y_KEY
@@ -499,6 +509,167 @@ class Project:
             except Exception as e:
                 warnings.warn(f"Failed to load report at {p}: {e!r}", stacklevel=2)
         return result
+
+    def experiments(self) -> list[ExperimentRecord]:
+        """Return every experiment record stored in this project."""
+        directory = self.path / "experiments"
+        if not directory.is_dir():
+            return []
+        return [self._read_experiment_file(path) for path in directory.glob("*.json")]
+
+    def get_experiment(self, id: str) -> ExperimentRecord | None:
+        """Return the record stored for ``id``, or ``None`` when absent."""
+        directory = self.path / "experiments"
+        if not directory.is_dir() or "/" in id or "\\" in id:
+            return None
+        for path in directory.glob(f"{glob.escape(id)}__*.json"):
+            record = self._read_experiment_file(path)
+            if record["id"] == id:
+                return record
+        return None
+
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Store one new experiment record.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+            The record to store. Its version is stored as 1.
+
+        Returns
+        -------
+        record : ExperimentRecord
+            The stored record.
+        """
+        with FileLock(self.path / ".experiments.lock"):
+            if (existing := self.get_experiment(record["id"])) is not None:
+                raise JournalConflictError(
+                    f"Experiment {record['id']!r} already exists.",
+                    current=existing,
+                )
+            if (existing := self._experiment_with_name(record["name"])) is not None:
+                raise JournalConflictError(
+                    f"An experiment with name {record['name']!r} already exists.",
+                    current=existing,
+                )
+            if (
+                record["check_code"] is not None
+                and (
+                    existing := self._experiment_for_check(
+                        record["source_id"], record["check_code"]
+                    )
+                )
+                is not None
+            ):
+                raise JournalConflictError(
+                    "An experiment already exists for "
+                    f"source {record['source_id']!r} and check "
+                    f"{record['check_code']!r}.",
+                    current=existing,
+                )
+            written = cast(ExperimentRecord, {**record, "version": 1})
+            self._write_experiment_file(written)
+            return written
+
+    def update_experiment(
+        self,
+        record: ExperimentRecord,
+        *,
+        on_same_status: OnSameStatus = "write",
+    ) -> ExperimentRecord:
+        """Replace one experiment record when ``version`` is still current.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+            The record to store. ``created_at`` is kept from the stored record,
+            and ``version`` is incremented.
+        on_same_status : {"noop", "conflict", "write"}, default="write"
+            What to do when the stored status is already ``record["status"]``.
+            ``"noop"`` returns the stored record, ``"conflict"`` rejects the
+            write, and ``"write"`` stores ``record`` after the version check.
+
+        Returns
+        -------
+        record : ExperimentRecord
+            The stored record.
+        """
+        with FileLock(self.path / ".experiments.lock"):
+            stored = self.get_experiment(record["id"])
+            if stored is None:
+                raise KeyError(record["id"])
+            if stored["status"] == record["status"]:
+                if on_same_status == "noop":
+                    return stored
+                if on_same_status == "conflict":
+                    raise JournalConflictError(
+                        f"Experiment {record['name']!r} is already {stored['status']}.",
+                        current=stored,
+                    )
+            if stored["version"] != record["version"]:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} changed since it was read.",
+                    current=stored,
+                )
+            if not is_transition_allowed(stored["status"], record["status"]):
+                raise ValueError(
+                    f"Cannot move experiment {record['name']!r} from "
+                    f"{stored['status']!r} to {record['status']!r}."
+                )
+            written = cast(
+                ExperimentRecord,
+                {
+                    **record,
+                    "version": stored["version"] + 1,
+                    "created_at": stored["created_at"],
+                    "updated_at": datetime.now(UTC).isoformat(),
+                },
+            )
+            self._write_experiment_file(written)
+            return written
+
+    @staticmethod
+    def _read_experiment_file(path: Path) -> ExperimentRecord:
+        return cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
+
+    def _experiment_with_name(self, name: str) -> ExperimentRecord | None:
+        directory = self.path / "experiments"
+        if not directory.is_dir():
+            return None
+        for path in directory.glob(f"*__{glob.escape(_check_name(name))}.json"):
+            record = self._read_experiment_file(path)
+            if record["name"] == name:
+                return record
+        return None
+
+    def _experiment_for_check(
+        self, source_id: str | None, check_code: str
+    ) -> ExperimentRecord | None:
+        """Scan stored records for one matching ``source_id`` and ``check_code``."""
+        for existing in self.experiments():
+            if (
+                existing["check_code"] == check_code
+                and existing["source_id"] == source_id
+            ):
+                return existing
+        return None
+
+    def _write_experiment_file(self, record: ExperimentRecord) -> None:
+        """Write this record to its JSON file without exposing a partial write."""
+        directory = self.path / "experiments"
+        directory.mkdir(parents=True, exist_ok=True)
+        descriptor, temporary = mkstemp(dir=directory, prefix=".", suffix=".tmp")
+        try:
+            with os.fdopen(descriptor, "w", encoding="UTF-8") as file:
+                file.write(json.dumps(record, indent=2))
+            os.replace(
+                temporary,
+                directory / f"{record['id']}__{_check_name(record['name'])}.json",
+            )
+        except Exception:
+            if os.path.exists(temporary):
+                os.unlink(temporary)
+            raise
 
     @staticmethod
     def delete(*, name: str, workspace: str | Path) -> None:
