@@ -576,30 +576,25 @@ class Project:
             The stored record.
         """
         with FileLock(self.path / ".experiments.lock"):
-            if (existing := self.get_experiment(record["id"])) is not None:
+            if self.get_experiment(record["id"]) is not None:
                 raise JournalConflictError(
-                    f"Experiment {record['id']!r} already exists.",
-                    current=existing,
+                    f"Experiment {record['id']!r} already exists."
                 )
-            if (existing := self._experiment_with_name(record["name"])) is not None:
+            if self._experiment_with_name(record["name"]) is not None:
                 raise JournalConflictError(
-                    f"An experiment with name {record['name']!r} already exists.",
-                    current=existing,
+                    f"An experiment with name {record['name']!r} already exists."
                 )
             if (
                 record["check_code"] is not None
-                and (
-                    existing := self._experiment_for_check(
-                        record["source_id"], record["check_code"]
-                    )
+                and self._experiment_for_check(
+                    record["source_id"], record["check_code"]
                 )
                 is not None
             ):
                 raise JournalConflictError(
                     "An experiment already exists for "
                     f"source {record['source_id']!r} and check "
-                    f"{record['check_code']!r}.",
-                    current=existing,
+                    f"{record['check_code']!r}."
                 )
             written = cast(ExperimentRecord, {**record, "version": 1})
             self._write_experiment_file(written)
@@ -637,13 +632,11 @@ class Project:
                     return stored
                 if on_same_status == "conflict":
                     raise JournalConflictError(
-                        f"Experiment {record['name']!r} is already {stored['status']}.",
-                        current=stored,
+                        f"Experiment {record['name']!r} is already {stored['status']}."
                     )
             if stored["version"] != record["version"]:
                 raise JournalConflictError(
-                    f"Experiment {record['name']!r} changed since it was read.",
-                    current=stored,
+                    f"Experiment {record['name']!r} changed since it was read."
                 )
             if not is_transition_allowed(stored["status"], record["status"]):
                 raise ValueError(
@@ -764,8 +757,7 @@ class Project:
             current = journal["modelling_decisions"]
             if current["version"] != record["version"]:
                 raise JournalConflictError(
-                    "The modelling decisions changed since they were read.",
-                    current=current,
+                    "The modelling decisions changed since they were read."
                 )
             written: ModellingDecisionsRecord = {
                 "status": record["status"],
@@ -797,10 +789,7 @@ class Project:
             journal = self._read_journal()
             current = journal[key]
             if current["version"] != version:
-                raise JournalConflictError(
-                    f"The {key} changed since it was read.",
-                    current=current,
-                )
+                raise JournalConflictError(f"The {key} changed since it was read.")
             written: ProjectTextRecord = {
                 "text": text,
                 "version": current["version"] + 1,

@@ -66,10 +66,13 @@ def test_lifecycle(tmp_path):
     assert documented.status == "history"
     assert documented.notes == "try it twice\n\nHeadline: worked"
     assert documented.version == finished.version + 1
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         finished.update_notes("stale write")
-    assert caught.value.current["notes"] == "try it twice\n\nHeadline: worked"
-    assert caught.value.current["version"] == documented.version
+    assert (
+        project.experiments.get(experiment.id).notes
+        == "try it twice\n\nHeadline: worked"
+    )
+    assert project.experiments.get(experiment.id).version == documented.version
     with pytest.raises(ValueError):
         documented.run(Ridge(), X, y)
 
@@ -153,17 +156,18 @@ def test_same_target_decide_and_promote_do_not_write(tmp_path):
 
 
 def test_start_on_a_running_record_conflicts(tmp_path):
-    """A second start conflicts and reports the running record."""
+    """A second start conflicts and leaves the running record unchanged."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "name", "question", status="backlog")
     other = project.experiments.get(experiment.id)
     running = experiment.start()
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         other.start()
 
-    assert caught.value.current["status"] == "running"
-    assert caught.value.current["version"] == running.version
+    stored = project.experiments.get(experiment.id)
+    assert stored.status == "running"
+    assert stored.version == running.version
     with pytest.raises(JournalConflictError):
         running.start()
 
@@ -176,10 +180,10 @@ def test_stale_run_stores_no_second_report(tmp_path):
     X, y = _data()
     running.run(Ridge(random_state=0), X, y)
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         running.run(Ridge(random_state=1), X, y)
 
-    assert caught.value.current["status"] == "history"
+    assert project.experiments.get(experiment.id).status == "history"
     assert len(project.summarize().frame()) == 1
     assert project.get(experiment.id).estimator_.random_state == 0
 
@@ -191,24 +195,23 @@ def test_stale_notes_and_promote_conflict(tmp_path):
     other = project.experiments.get(experiment.id)
     noted = experiment.update_notes("one")
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         other.update_notes("two")
 
-    assert caught.value.current["notes"] == "one"
     assert project.experiments.get(experiment.id).notes == "one"
     assert project.experiments.get(experiment.id).version == noted.version
 
     readable = project.experiments.get(experiment.id)
     noted.decide("discarded")
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         readable.promote()
-    assert caught.value.current["status"] == "discarded"
+    assert project.experiments.get(experiment.id).status == "discarded"
 
 
 def test_duplicate_name_and_check_raise(tmp_path):
     """A repeated name or source and check conflicts with the stored record."""
     project = _project(tmp_path)
-    experiment = create_experiment(
+    create_experiment(
         project,
         "name",
         "question",
@@ -216,11 +219,10 @@ def test_duplicate_name_and_check_raise(tmp_path):
         check_code="LowScore",
     )
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         create_experiment(project, "name", "another question")
-    assert caught.value.current["id"] == experiment.id
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         create_experiment(
             project,
             "other",
@@ -228,7 +230,6 @@ def test_duplicate_name_and_check_raise(tmp_path):
             source_id="report-1",
             check_code="LowScore",
         )
-    assert caught.value.current["id"] == experiment.id
 
     create_experiment(
         project,

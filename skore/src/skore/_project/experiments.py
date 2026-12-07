@@ -354,8 +354,7 @@ class Experiment:
         stored = current._project.experiments.get(current.id)
         if stored.version != current.version:
             raise JournalConflictError(
-                f"Experiment {current.name!r} changed since it was read.",
-                current=stored._record,
+                f"Experiment {current.name!r} changed since it was read."
             )
         try:
             report = evaluate(estimator, X, y, **evaluate_kwargs)

@@ -68,23 +68,21 @@ def test_records_start_empty_and_keep_null_values(tmp_path):
 
 
 def test_stale_record_writes_conflict(tmp_path):
-    """A write from a stale handle conflicts and reports the stored record."""
+    """A write from a stale handle conflicts and leaves the stored record unchanged."""
     project = _project(tmp_path)
     first = project.objective
     second = project.objective
     stored = first.update("one")
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         second.update("two")
-    assert caught.value.current["text"] == "one"
-    assert caught.value.current["version"] == stored.version
     assert project.objective.text == "one"
+    assert project.objective.version == stored.version
 
     first_context = project.context
     second_context = project.context
     first_context.update("notes")
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         second_context.update("other notes")
-    assert caught.value.current["text"] == "notes"
     assert project.context.text == "notes"
 
     first_decisions = project.modelling_decisions
@@ -92,10 +90,10 @@ def test_stale_record_writes_conflict(tmp_path):
     fresh = first_decisions.update(
         status="draft", values={"metric": "roc_auc", "horizon": None}
     )
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         second_decisions.update(status="locked", values={"metric": "rmse"})
-    assert caught.value.current["status"] == "draft"
-    assert caught.value.current["values"]["horizon"] is None
+    assert project.modelling_decisions.status == "draft"
+    assert project.modelling_decisions.values["horizon"] is None
     assert project.modelling_decisions.version == fresh.version
 
 
