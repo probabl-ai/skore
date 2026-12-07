@@ -76,7 +76,7 @@ finished run.
 
    Experiment.decide
    Experiment.promote
-   Experiment.update_plan
+   Experiment.update_notes
    Experiment.start
    Experiment.release
    Experiment.abandon

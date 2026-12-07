@@ -277,7 +277,6 @@ class TestProject:
         assert project._Project__project.put.call_args.kwargs == {
             "key": "<key>",
             "report": report,
-            "context": None,
         }
 
     def test_put_exception(self):

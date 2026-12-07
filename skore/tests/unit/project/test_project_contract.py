@@ -121,12 +121,6 @@ class TestMlflowProjectContract:
             assert project.context.text is not None
         with pytest.raises(NotImplementedError):
             assert project.modelling_decisions.status is not None
-        with pytest.raises(NotImplementedError):
-            project.put("first", regression_report, context="note")
-        with pytest.raises(NotImplementedError):
-            project.report_context("missing")
-        with pytest.raises(NotImplementedError):
-            project.update_report_context("missing", "note")
 
         project.put("first", regression_report)
         project.put("second", second_regression_report)
@@ -216,12 +210,6 @@ class TestHubProjectContract:
             assert project.context.text is not None
         with pytest.raises(NotImplementedError):
             assert project.modelling_decisions.status is not None
-        with pytest.raises(NotImplementedError):
-            project.put("first", regression_report, context="note")
-        with pytest.raises(NotImplementedError):
-            project.report_context("missing")
-        with pytest.raises(NotImplementedError):
-            project.update_report_context("missing", "note")
 
         project.put("first", regression_report)
 

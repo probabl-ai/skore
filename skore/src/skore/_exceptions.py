@@ -39,7 +39,7 @@ class JournalConflictError(RuntimeError):
     ----------
     current : dict
         The stored record. An experiment record includes ``id``, ``status``,
-        ``plan``, and ``version``. A text record includes ``text`` and
+        ``notes``, and ``version``. A text record includes ``text`` and
         ``version``. Modelling decisions include ``status``, ``revised_on``,
         ``values``, and ``version``.
     """

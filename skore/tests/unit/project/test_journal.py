@@ -1,4 +1,4 @@
-"""Project journal records and the report context."""
+"""Project journal records."""
 
 import json
 import os
@@ -7,20 +7,13 @@ from pathlib import Path
 from tempfile import mkstemp
 
 import pytest
-from sklearn.datasets import make_regression
-from sklearn.linear_model import Ridge
 
 from skore import Project
 from skore._exceptions import JournalConflictError
-from skore.agent import create_experiment
 
 
 def _project(tmp_path: Path) -> Project:
     return Project(name="journal", mode="local", workspace=tmp_path)
-
-
-def _data():
-    return make_regression(n_samples=20, n_features=3, random_state=0)
 
 
 def _backend_path(project: Project) -> Path:
@@ -123,66 +116,6 @@ def test_invalid_records_are_rejected(tmp_path):
         project.modelling_decisions.update(values={"metric": 1})
     assert project.objective.version == 0
     assert project.modelling_decisions.version == 0
-
-
-def test_run_copies_the_plan_into_the_report_context(tmp_path):
-    """run copies the plan into the report context and leaves the plan in place."""
-    project = _project(tmp_path)
-    experiment = create_experiment(
-        project,
-        "encoding",
-        "Does encoding help?",
-        status="backlog",
-        plan="try target encoding",
-    )
-
-    X, y = _data()
-    report = experiment.run(Ridge(random_state=0), X, y)
-    finished = project.experiments.get(experiment.id)
-    assert finished.status == "history"
-    assert finished.plan == "try target encoding"
-    assert project.report_context(report.id) == "try target encoding"
-    assert project.get(report.id).id == experiment.id
-
-    project.update_report_context(report.id, "try target encoding\n\nHeadline: ok")
-    reread = project.experiments.get(experiment.id)
-    assert reread.plan == "try target encoding"
-    assert project.report_context(report.id) == "try target encoding\n\nHeadline: ok"
-    report_dir = next(
-        (_backend_path(project) / "reports").glob(f"*__id_{experiment.id}__*")
-    )
-    assert (report_dir / "context.md").read_text(encoding="UTF-8") == (
-        "try target encoding\n\nHeadline: ok"
-    )
-
-    bare = create_experiment(project, "bare", "No plan yet?", status="backlog")
-    bare.run(Ridge(random_state=0), X, y)
-    assert project.experiments.get(bare.id).plan is None
-    assert project.report_context(bare.id) is None
-
-    abandoned = (
-        create_experiment(
-            project, "dropped", "Was this worth it?", status="backlog", plan="do this"
-        )
-        .start()
-        .abandon("stopped")
-    )
-    assert abandoned.plan == "do this"
-    with pytest.raises(KeyError):
-        project.report_context(abandoned.id)
-
-    project.put("loose", project.get(report.id), context="side note")
-    loose_dir = next((_backend_path(project) / "reports").glob("*__loose"))
-    assert (loose_dir / "context.md").read_text(encoding="UTF-8") == "side note"
-    for bad_id in ("missing", "*", "../missing"):
-        with pytest.raises(KeyError):
-            project.report_context(bad_id)
-        with pytest.raises(KeyError):
-            project.update_report_context(bad_id, "text")
-    with pytest.raises(TypeError):
-        project.update_report_context(report.id, None)
-    with pytest.raises(TypeError):
-        project.put("bad-context", project.get(report.id), context=1)
 
 
 def test_concurrent_objective_writes(tmp_path):

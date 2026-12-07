@@ -21,11 +21,7 @@ class ProjectBackend(Protocol):
     name: str
 
     def put(
-        self,
-        key: str,
-        report: EstimatorReport | CrossValidationReport,
-        *,
-        context: str | None = None,
+        self, key: str, report: EstimatorReport | CrossValidationReport
     ) -> None: ...
 
     def get(self, id: str) -> EstimatorReport | CrossValidationReport: ...
@@ -54,10 +50,6 @@ class ProjectBackend(Protocol):
     def write_modelling_decisions(
         self, record: ModellingDecisionsRecord
     ) -> ModellingDecisionsRecord: ...
-
-    def report_context(self, report_id: str) -> str | None: ...
-
-    def write_report_context(self, report_id: str, text: str) -> None: ...
 
     @staticmethod
     def delete(**kwargs: Any) -> None: ...

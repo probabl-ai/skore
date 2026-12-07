@@ -501,13 +501,7 @@ class Project:
             f"Project(name='{self.name}', mode='local', workspace='{self.workspace}')"
         )
 
-    def put(
-        self,
-        key: str,
-        report: EstimatorReport | CrossValidationReport,
-        *,
-        context: str | None = None,
-    ) -> Path:
+    def put(self, key: str, report: EstimatorReport | CrossValidationReport) -> Path:
         """
         Put a key-report pair to the local project.
 
@@ -520,21 +514,15 @@ class Project:
             The key to associate with ``report`` in the local project.
         report : skore.EstimatorReport | skore.CrossValidationReport
             The report to associate with ``key`` in the local project.
-        context : str or None, default=None
-            Text written to ``context.md`` in the report directory. ``None``
-            stores nothing.
 
         Returns
         -------
         Path
             The path to the directory where the report was stored.
         """
-        output_dir = _write_report(
+        return _write_report(
             report, workspace=self.workspace, project_name=self.name, name=key
         )
-        if context is not None:
-            _atomic_write(output_dir / "context.md", context)
-        return output_dir
 
     def get(self, report_id: str) -> EstimatorReport | CrossValidationReport:
         """Get a persisted report by its ID."""
@@ -790,38 +778,6 @@ class Project:
             self._write_journal(journal)
             return written
 
-    def report_context(self, report_id: str) -> str | None:
-        """Return the context stored beside ``report_id``.
-
-        Parameters
-        ----------
-        report_id : str
-            The id of a stored report.
-
-        Returns
-        -------
-        context : str or None
-            The contents of ``context.md``, or ``None`` when the report has none.
-        """
-        path = self._report_directory(report_id) / "context.md"
-        if not path.is_file():
-            return None
-        return path.read_text(encoding="UTF-8")
-
-    def write_report_context(self, report_id: str, text: str) -> None:
-        """Replace the context stored beside ``report_id``.
-
-        The last write wins. This does not check a version.
-
-        Parameters
-        ----------
-        report_id : str
-            The id of a stored report.
-        text : str
-            The context to store.
-        """
-        _atomic_write(self._report_directory(report_id) / "context.md", text)
-
     def _read_journal(self) -> JournalRecord:
         """Return the stored journal, or an empty one when the file is absent."""
         path = self.path / "journal.json"
@@ -853,17 +809,6 @@ class Project:
             journal[key] = written
             self._write_journal(journal)
             return written
-
-    def _report_directory(self, report_id: str) -> Path:
-        """Return the directory of the stored report ``report_id``."""
-        if "/" in report_id or "\\" in report_id:
-            raise KeyError(report_id)
-        matches = sorted(
-            (self.path / "reports").glob(f"*__id_{glob.escape(report_id)}__*")
-        )
-        if not matches:
-            raise KeyError(report_id)
-        return matches[-1]
 
     @staticmethod
     def delete(*, name: str, workspace: str | Path) -> None:
