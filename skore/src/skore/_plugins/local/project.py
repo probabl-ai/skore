@@ -595,7 +595,12 @@ class Project:
                     f"{record['check_code']!r}."
                 )
             written = cast(ExperimentRecord, {**record, "version": 1})
-            self._write_experiment_file(written)
+            _atomic_write(
+                self.path
+                / "experiments"
+                / f"{written['id']}__{_check_name(written['name'])}.json",
+                json.dumps(written, indent=2),
+            )
             return written
 
     def update_experiment(
@@ -650,7 +655,12 @@ class Project:
                     "updated_at": datetime.now(UTC).isoformat(),
                 },
             )
-            self._write_experiment_file(written)
+            _atomic_write(
+                self.path
+                / "experiments"
+                / f"{written['id']}__{_check_name(written['name'])}.json",
+                json.dumps(written, indent=2),
+            )
             return written
 
     @staticmethod
@@ -678,23 +688,6 @@ class Project:
             ):
                 return existing
         return None
-
-    def _write_experiment_file(self, record: ExperimentRecord) -> None:
-        """Write this record to its JSON file without exposing a partial write."""
-        directory = self.path / "experiments"
-        directory.mkdir(parents=True, exist_ok=True)
-        descriptor, temporary = mkstemp(dir=directory, prefix=".", suffix=".tmp")
-        try:
-            with os.fdopen(descriptor, "w", encoding="UTF-8") as file:
-                file.write(json.dumps(record, indent=2))
-            os.replace(
-                temporary,
-                directory / f"{record['id']}__{_check_name(record['name'])}.json",
-            )
-        except Exception:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
-            raise
 
     def journal(self) -> JournalRecord:
         """Return the objective, context, and modelling decisions."""
