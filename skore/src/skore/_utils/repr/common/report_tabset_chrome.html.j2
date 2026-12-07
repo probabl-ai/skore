@@ -7,8 +7,8 @@
             <div class="report-tablist" role="tablist">
 {% for tab in report_tabs %}
                 <div class="report-tab-item">
-                    <label class="report-tab-label{% if tab.section %} report-tab-label-{{ tab.section }}{% if tab.count is defined and tab.count == 0 %} report-tab-empty{% endif %}{% endif %}" for="{{ container_id }}-report-tab-{{ loop.index0 }}" role="presentation">
-                        {%- if tab.icon_svg %}{{ tab.icon_svg | safe }} {% endif -%}
+                    <label class="report-tab-label{% if tab.section %} report-tab-label-{{ tab.section }}{% endif %}{% if tab.count is defined and tab.count == 0 %} report-tab-empty{% endif %}" for="{{ container_id }}-report-tab-{{ loop.index0 }}" role="presentation">
+                        {%- if tab.icon_template %}{% include tab.icon_template %}{% endif -%}
                         {{ tab.label }}
                     </label>
                 </div>

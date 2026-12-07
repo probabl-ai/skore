@@ -79,7 +79,7 @@ def test_repr_html_merges_estimators_with_same_explanation():
 
 def test_repr_html_distinguishable_section_icons_and_classes():
     """HTML repr includes distinct section classes and icons for checks."""
-    html = display_html(
+    embedded = display(
         {
             "SKD001": {**_MOCK_ISSUE, "section": "issue", "explanation": "Some issue."},
             "SKD002": {
@@ -95,12 +95,21 @@ def test_repr_html_distinguishable_section_icons_and_classes():
                 "explanation": None,
             },
         }
+    )._embedded_repr_html()
+    assert 'class="report-tab-label report-tab-label-issue"' in embedded
+    assert 'class="report-tab-label report-tab-label-tip"' in embedded
+    assert 'class="report-tab-label report-tab-label-passed"' in embedded
+    assert (
+        'class="report-tab-label report-tab-label-not_applicable report-tab-empty"'
+        in embedded
     )
-    assert "report-tabset-checks" in html
-    assert "report-tab-label-issue" in html
-    assert "report-tab-label-tip" in html
-    assert "report-tab-label-passed" in html
-    assert "report-tab-icon" in html
+    assert (
+        'class="report-tab-label report-tab-label-skipped report-tab-empty"' in embedded
+    )
+    assert (
+        'class="report-tab-label report-tab-label-ignored report-tab-empty"' in embedded
+    )
+    assert embedded.count('<svg class="report-tab-icon"') == 3
 
 
 def test_frame_raises_for_invalid_section():
