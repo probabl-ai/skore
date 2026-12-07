@@ -24,7 +24,7 @@ from skore._project.experiments import (
     is_transition_allowed,
 )
 from skore._project.git import git_repo_root
-from skore._project.journal import (
+from skore._project.types import (
     JournalRecord,
     ModellingDecisionsRecord,
     ProjectTextRecord,

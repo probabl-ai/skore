@@ -7,12 +7,12 @@ from typing import TYPE_CHECKING, Any, Protocol
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport
     from skore._project.experiments import ExperimentRecord, OnSameStatus
-    from skore._project.journal import (
+    from skore._project.types import (
         JournalRecord,
         ModellingDecisionsRecord,
         ProjectTextRecord,
+        ReportMetadata,
     )
-    from skore._project.types import ReportMetadata
 
 
 class ProjectBackend(Protocol):

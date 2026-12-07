@@ -24,7 +24,7 @@ from skore._plugins.hub.json import dumps
 
 if TYPE_CHECKING:
     from skore._project.experiments import ExperimentRecord, OnSameStatus
-    from skore._project.journal import (
+    from skore._project.types import (
         JournalRecord,
         ModellingDecisionsRecord,
         ProjectTextRecord,

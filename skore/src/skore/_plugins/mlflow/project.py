@@ -32,7 +32,7 @@ from sklearn.base import BaseEstimator
 from skore import CrossValidationReport, EstimatorReport
 from skore._plugins.serde import externalize, internalize
 from skore._project.experiments import ExperimentRecord, OnSameStatus
-from skore._project.journal import (
+from skore._project.types import (
     JournalRecord,
     ModellingDecisionsRecord,
     ProjectTextRecord,

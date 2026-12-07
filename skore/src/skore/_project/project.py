@@ -17,15 +17,14 @@ from skore._project.experiments import (
     OnSameStatus,
     normalize_record,
 )
-from skore._project.journal import (
-    ModellingDecisions,
-    ModellingDecisionsRecord,
-    ProjectText,
-    ProjectTextRecord,
-)
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
-from skore._project.types import ProjectMode
+from skore._project.types import (
+    JournalRecord,
+    ModellingDecisionsRecord,
+    ProjectMode,
+    ProjectTextRecord,
+)
 
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport
@@ -47,8 +46,10 @@ class Project:
     project, obtain the metadata/metrics of the inserted reports, get a specific report
     by its id, and synchronize reports between projects.
     :attr:`~skore.Project.experiments` lists the experiments stored in the project.
-    :attr:`~skore.Project.objective`, :attr:`~skore.Project.context`, and
-    :attr:`~skore.Project.modelling_decisions` are the versioned journal records.
+    :meth:`~skore.Project.journal`, :meth:`~skore.Project.set_objective`,
+    :meth:`~skore.Project.set_context`, and
+    :meth:`~skore.Project.set_modelling_decisions` read and update the versioned
+    journal records.
     :func:`~skore.Project.delete` removes the project.
 
     Three mutually exclusive modes are available and can be configured using the
@@ -292,20 +293,88 @@ class Project:
         """The experiments stored in this project."""
         return Experiments(self)
 
-    @property
-    def objective(self) -> ProjectText:
-        """The project's objective."""
-        return ProjectText(self, "objective", self.__project.journal()["objective"])
+    def journal(self) -> JournalRecord:
+        """Return the project's objective, context, and modelling decisions.
 
-    @property
-    def context(self) -> ProjectText:
-        """The project's free-text context."""
-        return ProjectText(self, "context", self.__project.journal()["context"])
+        Returns
+        -------
+        journal : JournalRecord
+            The stored ``objective``, ``context``, and ``modelling_decisions``
+            records, each with its ``version`` and ``updated_at``.
+        """
+        return self.__project.journal()
 
-    @property
-    def modelling_decisions(self) -> ModellingDecisions:
-        """The project's modelling decisions."""
-        return ModellingDecisions(self, self.__project.journal()["modelling_decisions"])
+    def set_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Replace the project objective when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The objective to store. An empty string clears the record.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored objective.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string (found '{type(text)}').")
+        return self.__project.write_objective(text, version)
+
+    def set_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Replace the project context when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The context to store. An empty string clears the record.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored context.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string (found '{type(text)}').")
+        return self.__project.write_context(text, version)
+
+    def set_modelling_decisions(
+        self, values: dict[str, str | None], version: int
+    ) -> ModellingDecisionsRecord:
+        """Replace modelling decisions when ``version`` is still current.
+
+        Parameters
+        ----------
+        values : dict[str, str or None]
+            The map to store. ``None`` values are kept.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ModellingDecisionsRecord
+            The stored modelling decisions.
+        """
+        if not isinstance(values, dict):
+            raise TypeError(f"values must be a dictionary (found '{type(values)}').")
+        for key, value in values.items():
+            if not isinstance(key, str):
+                raise TypeError(
+                    f"Modelling decision keys must be strings (found '{type(key)}')."
+                )
+            if value is not None and not isinstance(value, str):
+                raise TypeError(
+                    "Modelling decision values must be strings or None "
+                    f"(found '{type(value)}' for {key!r})."
+                )
+        return self.__project.write_modelling_decisions(dict(values), version)
 
     def _experiment_records(self) -> list[ExperimentRecord]:
         """Return every stored experiment record in normalized form."""
@@ -334,20 +403,6 @@ class Project:
             on_same_status=on_same_status,
         )
         return Experiment(self, **normalize_record(stored))
-
-    def _write_objective(self, text: str, version: int) -> ProjectTextRecord:
-        """Store the objective at ``version`` and return the stored record."""
-        return self.__project.write_objective(text, version)
-
-    def _write_context(self, text: str, version: int) -> ProjectTextRecord:
-        """Store the context at ``version`` and return the stored record."""
-        return self.__project.write_context(text, version)
-
-    def _write_modelling_decisions(
-        self, values: dict[str, str | None], version: int
-    ) -> ModellingDecisionsRecord:
-        """Store modelling decisions at ``version`` and return the stored record."""
-        return self.__project.write_modelling_decisions(values, version)
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """

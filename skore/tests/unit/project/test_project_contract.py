@@ -50,15 +50,15 @@ class TestLocalProjectContract:
         assert project.experiments.get(experiment.id).status == "aside"
         assert project.experiments.frame()["name"].tolist() == ["baseline"]
 
-        assert project.objective.version == 0
-        objective = project.objective.update("Predict prices.")
-        assert objective.text == "Predict prices."
-        assert project.objective.version == 1
-        decisions = project.modelling_decisions.update(
-            {"metric": "r2", "horizon": None}
+        assert project.journal()["objective"]["version"] == 0
+        objective = project.set_objective("Predict prices.", version=0)
+        assert objective["text"] == "Predict prices."
+        assert project.journal()["objective"]["version"] == 1
+        decisions = project.set_modelling_decisions(
+            {"metric": "r2", "horizon": None}, version=0
         )
-        assert decisions.values["horizon"] is None
-        assert project.modelling_decisions.values["metric"] == "r2"
+        assert decisions["values"]["horizon"] is None
+        assert project.journal()["modelling_decisions"]["values"]["metric"] == "r2"
 
         summary = project.summarize()
         assert isinstance(summary, Summary)
@@ -116,11 +116,13 @@ class TestMlflowProjectContract:
         with pytest.raises(NotImplementedError):
             project.experiments.frame()
         with pytest.raises(NotImplementedError):
-            assert project.objective.text is not None
+            project.journal()
         with pytest.raises(NotImplementedError):
-            assert project.context.text is not None
+            project.set_objective("Predict prices.", version=0)
         with pytest.raises(NotImplementedError):
-            assert project.modelling_decisions.values is not None
+            project.set_context("Context.", version=0)
+        with pytest.raises(NotImplementedError):
+            project.set_modelling_decisions({"metric": "r2"}, version=0)
 
         project.put("first", regression_report)
         project.put("second", second_regression_report)
@@ -205,11 +207,13 @@ class TestHubProjectContract:
         with pytest.raises(NotImplementedError):
             project.experiments.frame()
         with pytest.raises(NotImplementedError):
-            assert project.objective.text is not None
+            project.journal()
         with pytest.raises(NotImplementedError):
-            assert project.context.text is not None
+            project.set_objective("Predict prices.", version=0)
         with pytest.raises(NotImplementedError):
-            assert project.modelling_decisions.values is not None
+            project.set_context("Context.", version=0)
+        with pytest.raises(NotImplementedError):
+            project.set_modelling_decisions({"metric": "r2"}, version=0)
 
         project.put("first", regression_report)
 
