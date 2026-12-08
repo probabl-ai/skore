@@ -1,3 +1,4 @@
+import numpy as np
 import pandas as pd
 import pytest
 from sklearn.decomposition import PCA
@@ -248,6 +249,52 @@ def test_skrub_learner(at_step):
         at_step=at_step, n_repeats=2, seed=0
     )
     assert display.frame()["feature"].tolist() == ["a", "b", "c"]
+
+
+@pytest.mark.skipif(not SKRUB_AT_LEAST_0_12, reason="requires skrub >= 0.12")
+def test_skrub_learner_unaligned_step():
+    import skrub
+
+    rng = np.random.default_rng(0)
+    n_orders = 20
+    order_ids = pd.DataFrame({"order_id": np.arange(n_orders)})
+    items = pd.DataFrame(
+        {
+            "order_id": np.repeat(np.arange(n_orders), 2),
+            "a": rng.normal(size=2 * n_orders),
+            "b": rng.normal(size=2 * n_orders),
+        }
+    )
+    y = rng.normal(size=n_orders)
+
+    all_items = skrub.var("all_items", items)
+    orders = skrub.X(order_ids)
+    selected_items = orders.skb.apply_func(
+        lambda o, it: it[it["order_id"].isin(o["order_id"])], all_items
+    ).skb.set_name("items")
+    features = orders.skb.apply_func(
+        lambda o, it: o.merge(it.groupby("order_id").mean(), on="order_id").drop(
+            columns="order_id"
+        ),
+        selected_items,
+    )
+    pred = features.skb.apply(LinearRegression(), y=skrub.y(y))
+    split = pred.skb.train_test_split(random_state=0)
+    learner = pred.skb.make_learner().fit(split["train"])
+    report = EstimatorReport(learner, test_data=split["test"])
+
+    display = report.inspection.permutation_importance(
+        at_step="items", n_repeats=2, seed=0
+    )
+    assert display.frame()["feature"].tolist() == ["order_id", "a", "b"]
+
+    with pytest.raises(
+        ValueError,
+        match="max_samples cannot be used to subsample rows when they differ",
+    ):
+        report.inspection.permutation_importance(
+            at_step="items", max_samples=0.5, n_repeats=2, seed=0
+        )
 
 
 def test_skrub_learner_old_skrub(monkeypatch):
