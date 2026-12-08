@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -9,6 +10,13 @@ from pandas import DataFrame, Index, MultiIndex, RangeIndex
 
 from skore._project import plugin
 from skore._project.dependencies import assert_optional_dependencies_installed
+from skore._project.experiments import (
+    Experiment,
+    ExperimentRecord,
+    Experiments,
+    OnSameStatus,
+    normalize_record,
+)
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
 from skore._project.types import ProjectMode
@@ -32,6 +40,7 @@ class Project:
     :func:`~skore.Project.sync`, respectively to insert a key-report pair into the
     project, obtain the metadata/metrics of the inserted reports, get a specific report
     by its id, and synchronize reports between projects.
+    :attr:`~skore.Project.experiments` lists the experiments stored in the project.
     :func:`~skore.Project.delete` removes the project.
 
     Three mutually exclusive modes are available and can be configured using the
@@ -269,6 +278,46 @@ class Project:
         if self.__mode == "mlflow":
             return self.__project.tracking_uri
         return None
+
+    @cached_property
+    def experiments(self) -> Experiments:
+        """The experiments stored in this project.
+
+        Returns
+        -------
+        experiments : Experiments
+            The collection of experiment records. Do not construct this object
+            directly.
+        """
+        return Experiments(self)
+
+    def _experiment_records(self) -> list[ExperimentRecord]:
+        """Return every stored experiment record in normalized form."""
+        return [normalize_record(record) for record in self.__project.experiments()]
+
+    def _experiment_record(self, id: str) -> ExperimentRecord | None:
+        """Return the stored experiment record for ``id`` in normalized form."""
+        record = self.__project.get_experiment(id)
+        return None if record is None else normalize_record(record)
+
+    def _create_experiment(self, record: ExperimentRecord) -> Experiment:
+        """Store a new experiment record and return a handle on it."""
+        stored = self.__project.create_experiment(normalize_record(record))
+        return Experiment(self, **normalize_record(stored))
+
+    def _update_experiment(
+        self,
+        record: dict[str, Any],
+        *,
+        on_same_status: OnSameStatus = "write",
+    ) -> Experiment:
+        """Replace one experiment record and return a handle on the stored record."""
+        normalized = normalize_record(record)
+        stored = self.__project.update_experiment(
+            normalized,
+            on_same_status=on_same_status,
+        )
+        return Experiment(self, **normalize_record(stored))
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """

@@ -307,6 +307,8 @@ class MetricsSummaryDisplay(DisplayMixin):
         aggregate: Aggregate | None,
     ) -> pd.DataFrame:
         """Pivot comparison-cross-validation metrics."""
+        if "data_source" in df.columns:
+            df["estimator"] = df["estimator"] + (" (" + df["data_source"] + ")")
         if aggregate is None:
             table = df.pivot_table(
                 index=index_cols,

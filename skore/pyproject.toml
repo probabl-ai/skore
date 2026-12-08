@@ -28,6 +28,7 @@ classifiers = [
 ]
 dependencies = [
   "click",
+  "filelock",
   "jinja2",
   "joblib>=1.4",
   "matplotlib",
@@ -91,7 +92,6 @@ sphinx = ["mlflow", "polars", "skore[sphinx-base, hub, mlflow]"]
 sphinx-lts-cpu = ["mlflow", "polars-lts-cpu", "skore[sphinx-base, hub, mlflow]"]
 dev = ["ipykernel", "nbformat"]
 hub = [
-  "filelock",
   "httpx",
   "keyring>=25.7",
   "orjson",

@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 from skore._cli.skore import apply_hub_uri
+from skore._plugins.hub.authentication import key as hub_key
 
 if TYPE_CHECKING:
     from skore._plugins.hub.authentication.registry.distant import Workspace
@@ -15,18 +16,12 @@ class HubError(Exception):
     """Credential failure reported through the CLI."""
 
 
-def _hub_key():
-    from skore._plugins.hub.authentication import key as hub_key
-
-    return hub_key
-
-
 def mint_api_key(
     *,
     host: str | None,
     workspace: str,
     name: str | None,
-    expires: str,
+    expires: Literal["1", "3", "6", "never"],
     timeout: int,
     force: bool,
 ) -> None:
@@ -35,7 +30,6 @@ def mint_api_key(
     ``host``, when given, is recorded as ``SKORE_HUB_URI``. Callers that need
     frontend discovery resolve ``host`` before calling this function.
     """
-    hub_key = _hub_key()
     if host:
         host = apply_hub_uri(host)
     try:
@@ -58,7 +52,7 @@ def mint_api_key(
 
 def stored_api_key(*, host: str | None, workspace: str) -> str | None:
     """Return the stored API key for ``host`` and ``workspace``."""
-    return _hub_key().get(host=host, workspace=workspace)
+    return hub_key.get(host=host, workspace=workspace)
 
 
 def require_workspace_api_key(
@@ -93,7 +87,6 @@ def require_workspace_api_key(
 
 def revoke_api_key(*, host: str | None, workspace: str, timeout: int) -> bool:
     """Revoke the stored key and return whether one was present."""
-    hub_key = _hub_key()
     if host:
         host = apply_hub_uri(host)
     before = list(hub_key.keys())
@@ -103,7 +96,7 @@ def revoke_api_key(*, host: str | None, workspace: str, timeout: int) -> bool:
 
 def iter_api_keys() -> Iterator[tuple[int, str, str]]:
     """Yield ``(id, host, workspace)`` for stored Hub API keys."""
-    yield from _hub_key().keys()
+    yield from hub_key.keys()
 
 
 def workspace_memberships(*, host: str, login_timeout: int) -> list[Workspace]:
