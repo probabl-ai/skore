@@ -21,7 +21,7 @@ def create_experiment(
     question: str,
     *,
     status: Literal["aside", "backlog"] = "aside",
-    plan: str | None = None,
+    notes: str | None = None,
     source_id: str | None = None,
     check_code: str | None = None,
 ) -> Experiment:
@@ -41,8 +41,8 @@ def create_experiment(
         The question the experiment answers.
     status : {"aside", "backlog"}, default="aside"
         The status of the new record.
-    plan : str or None, default=None
-        How to run the experiment, or ``None``.
+    notes : str or None, default=None
+        Experiment notes, or ``None``.
     source_id : str or None, default=None
         Report or experiment id that raised this record, or ``None``.
     check_code : str or None, default=None
@@ -64,7 +64,7 @@ def create_experiment(
                 "name": name,
                 "status": status,
                 "question": question,
-                "plan": plan,
+                "notes": notes,
                 "source_id": source_id,
                 "check_code": check_code,
                 "abandon_reason": None,

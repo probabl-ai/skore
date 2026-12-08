@@ -31,48 +31,61 @@ def test_lifecycle(tmp_path):
     assert experiment.question == "Does encoding help?"
     assert experiment.status == "aside"
     assert experiment.version == 1
-    assert experiment.plan is None
+    assert experiment.notes is None
 
-    planned = experiment.update_plan("try it")
-    assert planned.plan == "try it"
-    assert planned.version == 2
+    noted = experiment.update_notes("try it")
+    assert noted.notes == "try it"
+    assert noted.version == 2
 
-    discarded = planned.decide("discarded")
+    discarded = noted.decide("discarded")
+    with pytest.raises(ValueError):
+        discarded.update_notes("frozen")
     restored = discarded.decide("aside")
     assert restored.status == "aside"
 
     backlog = restored.promote()
     assert backlog.status == "backlog"
-    assert backlog.plan == "try it"
+    assert backlog.notes == "try it"
     running = backlog.start()
     released = running.release()
     assert released.status == "backlog"
 
-    running = released.start().update_plan("try it twice")
+    running = released.start().update_notes("try it twice")
     assert running.status == "running"
-    assert running.plan == "try it twice"
+    assert running.notes == "try it twice"
 
     X, y = _data()
     report = running.run(Ridge(random_state=0), X, y)
     finished = project.experiments.get(experiment.id)
     assert finished.status == "history"
+    assert finished.notes == "try it twice"
     assert report.id == experiment.id
     assert project.get(experiment.id).id == experiment.id
+
+    documented = finished.update_notes("try it twice\n\nHeadline: worked")
+    assert documented.status == "history"
+    assert documented.notes == "try it twice\n\nHeadline: worked"
+    assert documented.version == finished.version + 1
+    with pytest.raises(JournalConflictError):
+        finished.update_notes("stale write")
+    assert (
+        project.experiments.get(experiment.id).notes
+        == "try it twice\n\nHeadline: worked"
+    )
+    assert project.experiments.get(experiment.id).version == documented.version
     with pytest.raises(ValueError):
-        finished.update_plan("too late")
-    with pytest.raises(ValueError):
-        finished.run(Ridge(), X, y)
+        documented.run(Ridge(), X, y)
 
 
 def test_run_from_backlog_and_abandon(tmp_path):
-    """run() starts a backlog record, and abandon freezes the plan."""
+    """run() starts a backlog record, and abandon freezes the notes."""
     project = _project(tmp_path)
     experiment = create_experiment(
         project,
         "mean",
         "What does the mean predict?",
         status="backlog",
-        plan="fit a ridge model",
+        notes="fit a ridge model",
         source_id="report-1",
         check_code="LowScore",
     )
@@ -91,7 +104,7 @@ def test_run_from_backlog_and_abandon(tmp_path):
     assert abandoned.status == "abandoned"
     assert abandoned.abandon_reason == "the split leaked"
     with pytest.raises(ValueError):
-        abandoned.update_plan("too late")
+        abandoned.update_notes("too late")
     with pytest.raises(ValueError):
         abandoned.release()
 
@@ -125,7 +138,7 @@ def test_forbidden_transitions(tmp_path):
 def test_same_target_decide_and_promote_do_not_write(tmp_path):
     """Deciding or promoting to the current status does not write."""
     project = _project(tmp_path)
-    experiment = create_experiment(project, "name", "question", plan="first")
+    experiment = create_experiment(project, "name", "question", notes="first")
     other = project.experiments.get(experiment.id)
 
     discarded = experiment.decide("discarded")
@@ -135,25 +148,26 @@ def test_same_target_decide_and_promote_do_not_write(tmp_path):
 
     aside = again.decide("aside")
     stale = project.experiments.get(experiment.id)
-    promoted = aside.promote(plan="kept")
-    ignored = stale.promote(plan="ignored")
+    promoted = aside.promote(notes="kept")
+    ignored = stale.promote(notes="ignored")
     assert ignored.status == "backlog"
-    assert ignored.plan == "kept"
+    assert ignored.notes == "kept"
     assert ignored.version == promoted.version
 
 
 def test_start_on_a_running_record_conflicts(tmp_path):
-    """A second start conflicts and reports the running record."""
+    """A second start conflicts and leaves the running record unchanged."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "name", "question", status="backlog")
     other = project.experiments.get(experiment.id)
     running = experiment.start()
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         other.start()
 
-    assert caught.value.current["status"] == "running"
-    assert caught.value.current["version"] == running.version
+    stored = project.experiments.get(experiment.id)
+    assert stored.status == "running"
+    assert stored.version == running.version
     with pytest.raises(JournalConflictError):
         running.start()
 
@@ -166,39 +180,38 @@ def test_stale_run_stores_no_second_report(tmp_path):
     X, y = _data()
     running.run(Ridge(random_state=0), X, y)
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         running.run(Ridge(random_state=1), X, y)
 
-    assert caught.value.current["status"] == "history"
+    assert project.experiments.get(experiment.id).status == "history"
     assert len(project.summarize().frame()) == 1
     assert project.get(experiment.id).estimator_.random_state == 0
 
 
-def test_stale_plan_and_promote_conflict(tmp_path):
+def test_stale_notes_and_promote_conflict(tmp_path):
     """A write from a stale handle conflicts with the stored record."""
     project = _project(tmp_path)
     experiment = create_experiment(project, "name", "question")
     other = project.experiments.get(experiment.id)
-    planned = experiment.update_plan("one")
+    noted = experiment.update_notes("one")
 
-    with pytest.raises(JournalConflictError) as caught:
-        other.update_plan("two")
+    with pytest.raises(JournalConflictError):
+        other.update_notes("two")
 
-    assert caught.value.current["plan"] == "one"
-    assert project.experiments.get(experiment.id).plan == "one"
-    assert project.experiments.get(experiment.id).version == planned.version
+    assert project.experiments.get(experiment.id).notes == "one"
+    assert project.experiments.get(experiment.id).version == noted.version
 
     readable = project.experiments.get(experiment.id)
-    planned.decide("discarded")
-    with pytest.raises(JournalConflictError) as caught:
+    noted.decide("discarded")
+    with pytest.raises(JournalConflictError):
         readable.promote()
-    assert caught.value.current["status"] == "discarded"
+    assert project.experiments.get(experiment.id).status == "discarded"
 
 
 def test_duplicate_name_and_check_raise(tmp_path):
     """A repeated name or source and check conflicts with the stored record."""
     project = _project(tmp_path)
-    experiment = create_experiment(
+    create_experiment(
         project,
         "name",
         "question",
@@ -206,11 +219,10 @@ def test_duplicate_name_and_check_raise(tmp_path):
         check_code="LowScore",
     )
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         create_experiment(project, "name", "another question")
-    assert caught.value.current["id"] == experiment.id
 
-    with pytest.raises(JournalConflictError) as caught:
+    with pytest.raises(JournalConflictError):
         create_experiment(
             project,
             "other",
@@ -218,7 +230,6 @@ def test_duplicate_name_and_check_raise(tmp_path):
             source_id="report-1",
             check_code="LowScore",
         )
-    assert caught.value.current["id"] == experiment.id
 
     create_experiment(
         project,
@@ -239,7 +250,7 @@ def test_blank_fields_and_unknown_status(tmp_path):
     with pytest.raises(ValueError):
         create_experiment(project, "name", "  ")
     with pytest.raises(ValueError):
-        create_experiment(project, "name", "question", plan="  ")
+        create_experiment(project, "name", "question", notes="  ")
     with pytest.raises(ValueError):
         create_experiment(project, "name", "question", source_id="  ")
     with pytest.raises(ValueError):
@@ -249,9 +260,9 @@ def test_blank_fields_and_unknown_status(tmp_path):
 
     experiment = create_experiment(project, "name", "question", status="backlog")
     with pytest.raises(ValueError):
-        experiment.update_plan("  ")
+        experiment.update_notes("  ")
     with pytest.raises(ValueError):
-        experiment.promote(plan="  ")
+        experiment.promote(notes="  ")
     running = experiment.start()
     with pytest.raises(ValueError):
         running.abandon("  ")
@@ -317,7 +328,7 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
         "name",
         "status",
         "question",
-        "plan",
+        "notes",
         "source_id",
         "check_code",
         "abandon_reason",
@@ -327,7 +338,7 @@ def test_frame_is_ordered_by_creation_and_reread(tmp_path):
     ]
     first = create_experiment(project, "first", "one")
     assert project.experiments.frame().empty is False
-    second = create_experiment(project, "second", "two", plan="do it")
+    second = create_experiment(project, "second", "two", notes="do it")
     assert project.experiments.frame()["name"].tolist() == ["first", "second"]
     assert project.experiments.get(first.id) == first
     assert project.experiments.get(second.id).created_at >= first.created_at
@@ -405,9 +416,9 @@ def test_failed_write_removes_the_temporary_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr("skore._plugins.local.project.os.replace", fail_replace)
     with pytest.raises(OSError, match="replace failed"):
-        experiment.update_plan("next")
+        experiment.update_notes("next")
     assert list(directory.glob(".*.tmp")) == []
-    assert project.experiments.get(experiment.id).plan is None
+    assert project.experiments.get(experiment.id).notes is None
 
     def remove_temp(*args, **kwargs):
         descriptor, temporary = mkstemp(*args, **kwargs)
@@ -417,5 +428,5 @@ def test_failed_write_removes_the_temporary_file(tmp_path, monkeypatch):
 
     monkeypatch.setattr("skore._plugins.local.project.mkstemp", remove_temp)
     with pytest.raises(OSError):
-        experiment.update_plan("next")
-    assert project.experiments.get(experiment.id).plan is None
+        experiment.update_notes("next")
+    assert project.experiments.get(experiment.id).notes is None

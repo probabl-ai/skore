@@ -19,7 +19,12 @@ from skore._project.experiments import (
 )
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
-from skore._project.types import ProjectMode
+from skore._project.types import (
+    JournalRecord,
+    ModellingDecisionsRecord,
+    ProjectMode,
+    ProjectTextRecord,
+)
 
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport
@@ -41,6 +46,10 @@ class Project:
     project, obtain the metadata/metrics of the inserted reports, get a specific report
     by its id, and synchronize reports between projects.
     :attr:`~skore.Project.experiments` lists the experiments stored in the project.
+    :meth:`~skore.Project.journal`, :meth:`~skore.Project.set_objective`,
+    :meth:`~skore.Project.set_context`, and
+    :meth:`~skore.Project.set_modelling_decisions` read and update the versioned
+    journal records.
     :func:`~skore.Project.delete` removes the project.
 
     Three mutually exclusive modes are available and can be configured using the
@@ -281,15 +290,91 @@ class Project:
 
     @cached_property
     def experiments(self) -> Experiments:
-        """The experiments stored in this project.
+        """The experiments stored in this project."""
+        return Experiments(self)
+
+    def journal(self) -> JournalRecord:
+        """Return the project's objective, context, and modelling decisions.
 
         Returns
         -------
-        experiments : Experiments
-            The collection of experiment records. Do not construct this object
-            directly.
+        journal : JournalRecord
+            The stored ``objective``, ``context``, and ``modelling_decisions``
+            records, each with its ``version`` and ``updated_at``.
         """
-        return Experiments(self)
+        return self.__project.journal()
+
+    def set_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Replace the project objective when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The objective to store. An empty string clears the record.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored objective.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string (found '{type(text)}').")
+        return self.__project.write_objective(text, version)
+
+    def set_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Replace the project context when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The context to store. An empty string clears the record.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored context.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string (found '{type(text)}').")
+        return self.__project.write_context(text, version)
+
+    def set_modelling_decisions(
+        self, values: dict[str, str | None], version: int
+    ) -> ModellingDecisionsRecord:
+        """Replace modelling decisions when ``version`` is still current.
+
+        Parameters
+        ----------
+        values : dict[str, str or None]
+            The map to store. ``None`` values are kept.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ModellingDecisionsRecord
+            The stored modelling decisions.
+        """
+        if not isinstance(values, dict):
+            raise TypeError(f"values must be a dictionary (found '{type(values)}').")
+        for key, value in values.items():
+            if not isinstance(key, str):
+                raise TypeError(
+                    f"Modelling decision keys must be strings (found '{type(key)}')."
+                )
+            if value is not None and not isinstance(value, str):
+                raise TypeError(
+                    "Modelling decision values must be strings or None "
+                    f"(found '{type(value)}' for {key!r})."
+                )
+        return self.__project.write_modelling_decisions(dict(values), version)
 
     def _experiment_records(self) -> list[ExperimentRecord]:
         """Return every stored experiment record in normalized form."""
