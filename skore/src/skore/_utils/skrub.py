@@ -24,9 +24,11 @@ if TYPE_CHECKING:
 if parse_version(skrub.__version__).release >= (0, 12):
     SKRUB_X_KEY = "skrub.X"
     SKRUB_Y_KEY = "skrub.y"
+    SKRUB_PREDICTIONS_KEY = "skrub.predictions"
 else:
     SKRUB_X_KEY = "_skrub_X"
     SKRUB_Y_KEY = "_skrub_y"
+    SKRUB_PREDICTIONS_KEY = "_skrub_predictions"
 
 
 def eval_X_y(data_op: DataOp, env: dict) -> dict:
