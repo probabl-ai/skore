@@ -1290,3 +1290,52 @@ def test_agent_leaves_harness_abort_uncaught_as_click_exception(tmp_path, monkey
     assert result.exit_code == 1
     assert "Aborted." in result.output
     assert "Traceback" not in result.output
+
+
+def test_matches_saved_host(monkeypatch):
+    monkeypatch.setattr(
+        _commands,
+        "resolve",
+        lambda host: "http://api.test" if host == "http://frontend.test" else host,
+    )
+
+    assert _commands._matches_saved_host("http://api.test", None)
+    assert _commands._matches_saved_host("http://api.test", "http://api.test/")
+    assert _commands._matches_saved_host("http://api.test", "HTTP://API.TEST")
+    assert _commands._matches_saved_host("http://api.test", "http://frontend.test")
+    assert not _commands._matches_saved_host("http://api.test", "http://other.test")
+
+
+def test_agent_reuses_saved_config_with_frontend_host(tmp_path, monkeypatch):
+    """Passing a frontend host that resolves to saved hub_url skips re-login."""
+    _write_skore(tmp_path, hub_url="http://api.test", workspace="ws-1")
+    _mock_harness_on_path(monkeypatch, "opencode")
+    launched = []
+    monkeypatch.setattr(
+        _commands,
+        "launch_harness",
+        lambda selected, workspace, model_id=DEFAULT_MODEL_ID, **k: launched.append(
+            selected.harness_name
+        ),
+    )
+    monkeypatch.setattr(
+        _commands,
+        "resolve",
+        lambda host: "http://api.test" if host == "http://frontend.test" else host,
+    )
+
+    def _fail_memberships(*args, **kwargs):
+        raise AssertionError("workspace_memberships should not be called")
+
+    monkeypatch.setattr(_commands, "workspace_memberships", _fail_memberships)
+
+    result = CliRunner().invoke(
+        agent,
+        [str(tmp_path), "--host", "http://frontend.test", "--harness", "opencode"],
+    )
+
+    assert result.exit_code == 0, result.output
+    assert launched == ["opencode"]
+    saved = json.loads((tmp_path / SKORE_FILENAME).read_text())
+    assert saved["hub_url"] == "http://api.test"
+    assert saved["workspace"] == "ws-1"

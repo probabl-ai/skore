@@ -22,3 +22,7 @@ class ProjectPermissionError(Exception):
 
 class ProjectLoadError(Exception):
     """Failed to load project."""
+
+
+class JournalConflictError(RuntimeError):
+    """The journal write is based on an outdated record."""

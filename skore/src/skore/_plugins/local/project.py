@@ -1,21 +1,63 @@
 import contextlib
+import glob
 import json
 import os
 import pickle
 import re
 import shutil
 import warnings
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any
+from tempfile import mkstemp
+from typing import Any, Literal, cast
 
 import joblib
 import numpy as np
 import pandas as pd
+from filelock import FileLock
 
 from skore import CrossValidationReport, EstimatorReport
+from skore._exceptions import JournalConflictError
+from skore._project.experiments import (
+    ExperimentRecord,
+    OnSameStatus,
+    is_transition_allowed,
+)
 from skore._project.git import git_repo_root
+from skore._project.types import (
+    JournalRecord,
+    ModellingDecisionsRecord,
+    ProjectTextRecord,
+)
 from skore._utils.cache_key import deep_key_sanitize
 from skore._utils.skrub import SKRUB_Y_KEY
+
+
+def _atomic_write(path: Path, text: str) -> None:
+    """Write ``text`` to ``path`` by renaming a temporary file into place."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor, temporary = mkstemp(dir=path.parent, prefix=".", suffix=".tmp")
+    try:
+        with os.fdopen(descriptor, "w", encoding="UTF-8") as file:
+            file.write(text)
+        os.replace(temporary, path)
+    except Exception:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+        raise
+
+
+def _empty_journal() -> JournalRecord:
+    """Return the journal of a project that has not stored one."""
+    return {
+        "objective": {"text": "", "version": 0, "updated_at": None},
+        "context": {"text": "", "version": 0, "updated_at": None},
+        "modelling_decisions": {
+            "values": {},
+            "version": 0,
+            "updated_at": None,
+        },
+    }
 
 
 def _check_name(name: Any) -> str:
@@ -499,6 +541,253 @@ class Project:
             except Exception as e:
                 warnings.warn(f"Failed to load report at {p}: {e!r}", stacklevel=2)
         return result
+
+    def experiments(self) -> list[ExperimentRecord]:
+        """Return every experiment record stored in this project."""
+        directory = self.path / "experiments"
+        if not directory.is_dir():
+            return []
+        return [self._read_experiment_file(path) for path in directory.glob("*.json")]
+
+    def get_experiment(self, id: str) -> ExperimentRecord | None:
+        """Return the record stored for ``id``, or ``None`` when absent."""
+        directory = self.path / "experiments"
+        if not directory.is_dir() or "/" in id or "\\" in id:
+            return None
+        for path in directory.glob(f"{glob.escape(id)}__*.json"):
+            record = self._read_experiment_file(path)
+            if record["id"] == id:
+                return record
+        return None
+
+    def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Store one new experiment record.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+            The record to store. Its version is stored as 1.
+
+        Returns
+        -------
+        record : ExperimentRecord
+            The stored record.
+        """
+        with FileLock(self.path / ".experiments.lock"):
+            if self.get_experiment(record["id"]) is not None:
+                raise JournalConflictError(
+                    f"Experiment {record['id']!r} already exists."
+                )
+            if self._experiment_with_name(record["name"]) is not None:
+                raise JournalConflictError(
+                    f"An experiment with name {record['name']!r} already exists."
+                )
+            if (
+                record["check_code"] is not None
+                and self._experiment_for_check(
+                    record["source_id"], record["check_code"]
+                )
+                is not None
+            ):
+                raise JournalConflictError(
+                    "An experiment already exists for "
+                    f"source {record['source_id']!r} and check "
+                    f"{record['check_code']!r}."
+                )
+            written = cast(ExperimentRecord, {**record, "version": 1})
+            _atomic_write(
+                self.path
+                / "experiments"
+                / f"{written['id']}__{_check_name(written['name'])}.json",
+                json.dumps(written, indent=2),
+            )
+            return written
+
+    def update_experiment(
+        self,
+        record: ExperimentRecord,
+        *,
+        on_same_status: OnSameStatus = "write",
+    ) -> ExperimentRecord:
+        """Replace one experiment record when ``version`` is still current.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+            The record to store. ``created_at`` is kept from the stored record,
+            and ``version`` is incremented.
+        on_same_status : {"noop", "conflict", "write"}, default="write"
+            What to do when the stored status is already ``record["status"]``.
+            ``"noop"`` returns the stored record, ``"conflict"`` rejects the
+            write, and ``"write"`` stores ``record`` after the version check.
+
+        Returns
+        -------
+        record : ExperimentRecord
+            The stored record.
+        """
+        with FileLock(self.path / ".experiments.lock"):
+            stored = self.get_experiment(record["id"])
+            if stored is None:
+                raise KeyError(record["id"])
+            if stored["status"] == record["status"]:
+                if on_same_status == "noop":
+                    return stored
+                if on_same_status == "conflict":
+                    raise JournalConflictError(
+                        f"Experiment {record['name']!r} is already {stored['status']}."
+                    )
+            if stored["version"] != record["version"]:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} changed since it was read."
+                )
+            if not is_transition_allowed(stored["status"], record["status"]):
+                raise ValueError(
+                    f"Cannot move experiment {record['name']!r} from "
+                    f"{stored['status']!r} to {record['status']!r}."
+                )
+            written = cast(
+                ExperimentRecord,
+                {
+                    **record,
+                    "version": stored["version"] + 1,
+                    "created_at": stored["created_at"],
+                    "updated_at": datetime.now(UTC).isoformat(),
+                },
+            )
+            _atomic_write(
+                self.path
+                / "experiments"
+                / f"{written['id']}__{_check_name(written['name'])}.json",
+                json.dumps(written, indent=2),
+            )
+            return written
+
+    @staticmethod
+    def _read_experiment_file(path: Path) -> ExperimentRecord:
+        return cast(ExperimentRecord, json.loads(path.read_text(encoding="UTF-8")))
+
+    def _experiment_with_name(self, name: str) -> ExperimentRecord | None:
+        directory = self.path / "experiments"
+        if not directory.is_dir():
+            return None
+        for path in directory.glob(f"*__{glob.escape(_check_name(name))}.json"):
+            record = self._read_experiment_file(path)
+            if record["name"] == name:
+                return record
+        return None
+
+    def _experiment_for_check(
+        self, source_id: str | None, check_code: str
+    ) -> ExperimentRecord | None:
+        """Scan stored records for one matching ``source_id`` and ``check_code``."""
+        for existing in self.experiments():
+            if (
+                existing["check_code"] == check_code
+                and existing["source_id"] == source_id
+            ):
+                return existing
+        return None
+
+    def journal(self) -> JournalRecord:
+        """Return the objective, context, and modelling decisions."""
+        return self._read_journal()
+
+    def write_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the objective when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The objective to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored objective.
+        """
+        return self._write_text("objective", text, version)
+
+    def write_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the context when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The context to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored context.
+        """
+        return self._write_text("context", text, version)
+
+    def write_modelling_decisions(
+        self, values: dict[str, str | None], version: int
+    ) -> ModellingDecisionsRecord:
+        """Store modelling decisions when ``version`` is still current.
+
+        Parameters
+        ----------
+        values : dict[str, str or None]
+            The decisions map to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ModellingDecisionsRecord
+            The stored decisions.
+        """
+        with FileLock(self.path / ".journal.lock"):
+            journal = self._read_journal()
+            current = journal["modelling_decisions"]
+            if current["version"] != version:
+                raise JournalConflictError(
+                    "The modelling decisions changed since they were read."
+                )
+            written: ModellingDecisionsRecord = {
+                "values": values,
+                "version": current["version"] + 1,
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+            journal["modelling_decisions"] = written
+            self._write_journal(journal)
+            return written
+
+    def _read_journal(self) -> JournalRecord:
+        """Return the stored journal, or an empty one when the file is absent."""
+        path = self.path / "journal.json"
+        if not path.is_file():
+            return _empty_journal()
+        return cast(JournalRecord, json.loads(path.read_text(encoding="UTF-8")))
+
+    def _write_journal(self, journal: JournalRecord) -> None:
+        """Replace ``journal.json`` without exposing a partial write."""
+        _atomic_write(self.path / "journal.json", json.dumps(journal, indent=2))
+
+    def _write_text(
+        self, key: Literal["objective", "context"], text: str, version: int
+    ) -> ProjectTextRecord:
+        """Store one text record when ``version`` is still current."""
+        with FileLock(self.path / ".journal.lock"):
+            journal = self._read_journal()
+            current = journal[key]
+            if current["version"] != version:
+                raise JournalConflictError(f"The {key} changed since it was read.")
+            written: ProjectTextRecord = {
+                "text": text,
+                "version": current["version"] + 1,
+                "updated_at": datetime.now(UTC).isoformat(),
+            }
+            journal[key] = written
+            self._write_journal(journal)
+            return written
 
     @staticmethod
     def delete(*, name: str, workspace: str | Path) -> None:
