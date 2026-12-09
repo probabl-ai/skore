@@ -365,6 +365,10 @@ def test_report_with_data_op():
     assert accuracy.name.endswith("_mean")
 
 
+@pytest.mark.skipif(
+    parse_version(skrub.__version__) < parse_version("0.12.dev0"),
+    reason="skrub warns about unused environment keys starting in 0.12",
+)
 def test_report_with_extra_keys_in_data():
     """Extra keys in the data are allowed when building a report from a learner."""
     X, y = make_classification(n_samples=10, random_state=42)
