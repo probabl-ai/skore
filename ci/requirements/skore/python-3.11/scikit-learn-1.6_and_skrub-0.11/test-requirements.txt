@@ -4,15 +4,14 @@ aiohttp==3.14.5
     # via mlflow
 aiosignal==1.4.0
     # via aiohttp
-alembic==1.20.1
+alembic==1.20.0
     # via mlflow
-annotated-doc==0.0.7
+annotated-doc==0.0.5
     # via fastapi
 annotated-types==0.8.0
     # via pydantic
-anyio==4.16.0
+anyio==4.15.1
     # via
-    #   fastapi
     #   httpx
     #   mlflow-skinny
     #   starlette
@@ -28,13 +27,12 @@ blinker==1.9.0
     # via flask
 build==1.6.1
     # via skore (skore/pyproject.toml)
-cachetools==7.3.6
+cachetools==7.2.3
     # via
     #   mlflow-skinny
     #   mlflow-tracing
-certifi==2026.11.20
+certifi==2026.10.19
     # via
-    #   databricks-sdk
     #   httpcore
     #   httpx
     #   requests
@@ -42,9 +40,9 @@ cffi==2.1.1
     # via cryptography
 cfgv==3.5.0
     # via pre-commit
-charset-normalizer==3.5.3
+charset-normalizer==3.5.2
     # via requests
-click==8.5.1
+click==8.5.0
     # via
     #   skore (skore/pyproject.toml)
     #   flask
@@ -52,7 +50,7 @@ click==8.5.1
     #   rich-click
     #   skore-skills
     #   uvicorn
-cloudpickle==3.1.3
+cloudpickle==3.1.2
     # via
     #   joblib
     #   mlflow-skinny
@@ -61,7 +59,7 @@ comm==0.2.3
     # via ipywidgets
 contourpy==1.3.3
     # via matplotlib
-coverage[toml]==7.18.0
+coverage[toml]==7.16.2
     # via pytest-cov
 cryptography==50.0.2
     # via
@@ -70,7 +68,7 @@ cryptography==50.0.2
     #   secretstorage
 cycler==0.12.1
     # via matplotlib
-databricks-sdk==0.174.0
+databricks-sdk==0.154.0
     # via
     #   mlflow-skinny
     #   mlflow-tracing
@@ -82,9 +80,9 @@ execnet==2.1.2
     # via pytest-xdist
 executing==2.3.0
     # via stack-data
-fastapi==0.166.0
+fastapi==0.146.0
     # via mlflow-skinny
-filelock==4.4.1
+filelock==4.2.4
     # via
     #   skore (skore/pyproject.toml)
     #   python-discovery
@@ -95,7 +93,7 @@ flask==3.1.3
     #   mlflow
 flask-cors==6.0.5
     # via mlflow
-fonttools==4.69.1
+fonttools==4.67.0
     # via matplotlib
 frozenlist==1.8.0
     # via
@@ -105,11 +103,11 @@ gitdb==4.0.12
     # via gitpython
 gitpython==3.2.1
     # via mlflow-skinny
-google-auth==2.63.4
+google-auth==2.62.0
     # via databricks-sdk
-graphene==3.4
+graphene==3.4.3
     # via mlflow
-graphql-core==3.2.14
+graphql-core==3.2.13
     # via
     #   graphene
     #   graphql-relay
@@ -123,31 +121,31 @@ h11==0.16.0
     #   uvicorn
 httpcore==1.0.9
     # via httpx
-httpx==0.29.0
+httpx==0.28.1
     # via
     #   skore (skore/pyproject.toml)
     #   respx
-huey==3.5.4
+huey==3.4.0
     # via mlflow
 identify==2.6.20
     # via pre-commit
-idna==3.21
+idna==3.20
     # via
     #   anyio
     #   httpx
     #   requests
     #   yarl
-importlib-metadata==10.2.0
+importlib-metadata==9.0.1
     # via
     #   keyring
     #   mlflow-skinny
 iniconfig==2.3.1
     # via pytest
-ipython==9.19.1
+ipython==9.17.1
     # via
     #   skore (skore/pyproject.toml)
     #   ipywidgets
-ipython-pygments-lexers==1.2.0
+ipython-pygments-lexers==1.1.1
     # via ipython
 ipywidgets==8.1.9
     # via rich
@@ -159,7 +157,7 @@ jaraco-context==6.1.2
     # via keyring
 jaraco-functools==4.6.0
     # via keyring
-jedi==0.20.2
+jedi==0.20.1
     # via
     #   skore (skore/pyproject.toml)
     #   ipython
@@ -183,15 +181,13 @@ keyring==25.7.0
     # via skore (skore/pyproject.toml)
 kiwisolver==1.5.1
     # via matplotlib
-lazy-importer==0.1.0
-    # via importlib-metadata
-librt==0.17.0
+librt==0.16.0
     # via mypy
 linkify-it-py==2.2.0
     # via markdown-it-py
 mako==1.4.3
     # via alembic
-markdown-it-py[linkify]==4.3.0
+markdown-it-py[linkify]==4.2.0
     # via
     #   mdit-py-plugins
     #   rich
@@ -210,35 +206,33 @@ matplotlib==3.11.2
     #   skrub
 matplotlib-inline==0.2.2
     # via ipython
-mdit-py-plugins==0.7.0
+mdit-py-plugins==0.6.1
     # via textual
 mdurl==0.1.2
     # via markdown-it-py
-mlflow==3.18.1
+mlflow==3.17.1
     # via skore (skore/pyproject.toml)
-mlflow-skinny==3.18.1
+mlflow-skinny==3.17.1
     # via mlflow
-mlflow-tracing==3.18.1
+mlflow-tracing==3.17.1
     # via mlflow
 more-itertools==11.2.1
     # via
     #   jaraco-classes
     #   jaraco-functools
-multidict==7.2.1
+multidict==7.1.0
     # via
     #   aiohttp
     #   yarl
-mypy==2.4.1
+mypy==2.4.0
     # via skore (skore/pyproject.toml)
-mypy-extensions==1.2.0
-    # via
-    #   librt
-    #   mypy
-narwhals==2.31.0
+mypy-extensions==1.1.0
+    # via mypy
+narwhals==2.27.1
     # via
     #   skore (skore/pyproject.toml)
     #   plotly
-nodeenv==1.12.0
+nodeenv==1.11.0
     # via pre-commit
 numpy==2.4.6
     # via
@@ -256,28 +250,28 @@ numpy==2.4.6
     #   skrub
 numpy-typing-compat==20251206.2.4
     # via optype
-opentelemetry-api==1.46.1
+opentelemetry-api==1.45.1
     # via
     #   fastapi
     #   mlflow-skinny
     #   mlflow-tracing
     #   opentelemetry-sdk
     #   opentelemetry-semantic-conventions
-opentelemetry-proto==1.46.1
+opentelemetry-proto==1.45.1
     # via
     #   mlflow-skinny
     #   mlflow-tracing
-opentelemetry-sdk==1.46.1
+opentelemetry-sdk==1.45.1
     # via
     #   mlflow-skinny
     #   mlflow-tracing
-opentelemetry-semantic-conventions==0.67b1
+opentelemetry-semantic-conventions==0.66b1
     # via opentelemetry-sdk
 optype[numpy]==0.17.1
     # via scipy-stubs
 orjson==3.13.0
     # via skore (skore/pyproject.toml)
-packaging==26.4
+packaging==26.3
     # via
     #   skore (skore/pyproject.toml)
     #   build
@@ -288,13 +282,13 @@ packaging==26.4
     #   pytest
     #   skops
     #   virtualenv
-pandas==3.1.2
+pandas==3.0.6
     # via
     #   skore (skore/pyproject.toml)
     #   mlflow
     #   seaborn
     #   skrub
-parso==0.8.8
+parso==0.8.7
     # via jedi
 pathspec==1.1.1
     # via mypy
@@ -302,23 +296,23 @@ pexpect==4.9.0
     # via ipython
 pillow==13.0.0
     # via matplotlib
-platformdirs==4.14.10
+platformdirs==4.13.5
     # via
     #   textual
     #   virtualenv
-plotly==7.2.0
+plotly==7.1.0
     # via skore (skore/pyproject.toml)
 pluggy==1.7.0
     # via
     #   pytest
     #   pytest-cov
-polars==2.2.0
+polars==2.0.0
     # via skore (skore/pyproject.toml)
-polars-runtime-32==2.2.0
+polars-runtime-32==2.0.0
     # via polars
 pre-commit==4.7.0
     # via skore (skore/pyproject.toml)
-prettytable==3.19.0
+prettytable==3.18.0
     # via skops
 prompt-toolkit==3.0.53
     # via ipython
@@ -326,7 +320,7 @@ propcache==0.5.4
     # via
     #   aiohttp
     #   yarl
-protobuf==7.37.0
+protobuf==7.36.2
     # via
     #   databricks-sdk
     #   mlflow-skinny
@@ -340,7 +334,7 @@ ptyprocess==0.7.0
     # via pexpect
 pure-eval==0.2.4
     # via stack-data
-pyarrow==26.0.1
+pyarrow==25.0.1
     # via
     #   skore (skore/pyproject.toml)
     #   mlflow
@@ -348,15 +342,15 @@ pyasn1==0.6.5
     # via pyasn1-modules
 pyasn1-modules==0.4.2
     # via google-auth
-pycparser==3.12
+pycparser==3.11
     # via cffi
-pydantic==2.14.4
+pydantic==2.14.1
     # via
     #   skore (skore/pyproject.toml)
     #   fastapi
     #   mlflow-skinny
     #   mlflow-tracing
-pydantic-core==2.50.5
+pydantic-core==2.50.1
     # via pydantic
 pydot==4.0.1
     # via skrub
@@ -373,7 +367,7 @@ pyparsing==3.3.3
     #   pydot
 pyproject-hooks==1.3.3
     # via build
-pytest==9.2.0
+pytest==9.1.1
     # via
     #   skore (skore/pyproject.toml)
     #   pytest-asyncio
@@ -381,27 +375,26 @@ pytest==9.2.0
     #   pytest-order
     #   pytest-randomly
     #   pytest-xdist
-pytest-asyncio==1.5.0
+pytest-asyncio==1.4.0
     # via skore (skore/pyproject.toml)
 pytest-cov==7.1.0
     # via skore (skore/pyproject.toml)
 pytest-order==1.5.0
     # via skore (skore/pyproject.toml)
-pytest-randomly==5.1.0
+pytest-randomly==5.0.0
     # via skore (skore/pyproject.toml)
 pytest-xdist[psutil]==3.8.0
     # via skore (skore/pyproject.toml)
-python-dateutil==4.0.0
+python-dateutil==2.9.0.post0
     # via
+    #   graphene
     #   matplotlib
     #   pandas
-python-discovery==1.9.11
+python-discovery==1.6.4
     # via virtualenv
 python-dotenv==1.2.4
     # via mlflow-skinny
-python-multipart==0.0.34
-    # via mlflow-skinny
-pyyaml==6.0.4
+pyyaml==6.0.3
     # via
     #   mlflow-skinny
     #   pre-commit
@@ -440,6 +433,8 @@ seaborn==0.13.2
     # via skore (skore/pyproject.toml)
 secretstorage==3.5.0
     # via keyring
+six==1.17.0
+    # via python-dateutil
 skops==0.16.0
     # via mlflow
 skore-skills==0.8.0
@@ -450,22 +445,24 @@ skrub==0.11.0
     #   skore (skore/pyproject.toml)
 smmap==5.0.3
     # via gitdb
-sqlalchemy==2.1.10
+sqlalchemy==2.1.5
     # via
     #   alembic
     #   mlflow
-sqlparse==0.6.1
+sqlparse==0.6.0
     # via mlflow-skinny
 stack-data==0.6.3
     # via ipython
-starlette==1.10.0
+starlette==1.9.0
     # via
     #   fastapi
     #   mlflow-skinny
 textual==8.2.8
     # via skore (skore/pyproject.toml)
-threadpoolctl==3.8.0
+threadpoolctl==3.7.0
     # via scikit-learn
+tomli==2.5.0
+    # via coverage
 traitlets==5.16.1
     # via
     #   ipython
@@ -493,12 +490,10 @@ typing-extensions==4.16.0
     #   starlette
     #   textual
     #   typing-inspection
-typing-inspection==0.4.5
+typing-inspection==0.4.4
     # via
     #   fastapi
     #   pydantic
-tzdata==2026.6
-    # via python-dateutil
 urllib3==2.8.0
     # via
     #   databricks-sdk
@@ -506,11 +501,11 @@ urllib3==2.8.0
     #   requests
 uuid6==2025.0.1
     # via skore (skore/pyproject.toml)
-uvicorn==0.56.0
+uvicorn==0.54.0
     # via mlflow-skinny
-virtualenv==21.17.0
+virtualenv==21.14.13
     # via pre-commit
-wcwidth==0.9.6
+wcwidth==0.9.2
     # via
     #   prettytable
     #   prompt-toolkit
@@ -524,5 +519,5 @@ xdoctest==1.3.2
     # via skore (skore/pyproject.toml)
 yarl==1.25.1
     # via aiohttp
-zipp==4.1.2
+zipp==4.1.1
     # via importlib-metadata
