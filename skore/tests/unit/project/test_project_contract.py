@@ -2,15 +2,19 @@
 
 from __future__ import annotations
 
+import json
+from datetime import UTC, datetime
 from pathlib import Path
+from typing import Any
 
 import mlflow
 import pytest
-from httpx import Response
+from httpx import Request, Response
 from sklearn.datasets import make_regression
 from sklearn.linear_model import LinearRegression, Ridge
 
 from skore import EstimatorReport, Project, evaluate
+from skore._exceptions import JournalConflictError
 from skore._plugins.hub.client.client import HUBClient
 from skore._project.summary import Summary
 from skore.agent import create_experiment
@@ -151,6 +155,125 @@ class TestMlflowProjectContract:
             )
 
 
+class FakeHubJournal:
+    """Stateful stand-in for the hub journal and experiment routes.
+
+    The contract test drives the ``skore.Project`` API against these routes,
+    so the responses must behave like the approved hub API: versioned writes
+    that return ``409`` when the request version is stale, and experiment
+    rows that follow the skore ``ExperimentRecord`` shape.
+    """
+
+    def __init__(self) -> None:
+        self.now = datetime.now(UTC).isoformat()
+        self.objective = {"text": "", "version": 0, "updated_at": None}
+        self.context = {"text": "", "version": 0, "updated_at": None}
+        self.decisions = {"values": {}, "version": 0, "updated_at": None}
+        self.experiments: dict[str, dict[str, Any]] = {}
+
+    def get_journal(self, request: Request) -> Response:
+        return Response(
+            200,
+            json={
+                "objective": self.objective,
+                "context": self.context,
+                "modelling_decisions": self.decisions,
+                "experiments": sorted(
+                    self.experiments.values(), key=lambda row: row["created_at"]
+                ),
+            },
+        )
+
+    def _write_text(self, key: str, text: str, version: int) -> Response:
+        current = self.objective if key == "objective" else self.context
+        if current["version"] != version:
+            return Response(409, json={"current": current})
+        written = {"text": text, "version": version + 1, "updated_at": self.now}
+        if key == "objective":
+            self.objective = written
+        else:
+            self.context = written
+        return Response(200, json={"version": written["version"]})
+
+    def put_objective(self, request: Request) -> Response:
+        payload = json.loads(request.read().decode())
+        return self._write_text("objective", payload["text"], payload["version"])
+
+    def put_context(self, request: Request) -> Response:
+        payload = json.loads(request.read().decode())
+        return self._write_text("context", payload["text"], payload["version"])
+
+    def put_decisions(self, request: Request) -> Response:
+        payload = json.loads(request.read().decode())
+        current = self.decisions
+        if current["version"] != payload["version"]:
+            return Response(409, json={"current": current})
+        written = {
+            "values": payload["values"],
+            "version": payload["version"] + 1,
+            "updated_at": self.now,
+        }
+        self.decisions = written
+        return Response(200, json={"version": written["version"]})
+
+    def list_experiments(self, request: Request) -> Response:
+        return Response(
+            200,
+            json=sorted(self.experiments.values(), key=lambda row: row["created_at"]),
+        )
+
+    def create_experiment(self, request: Request) -> Response:
+        record = json.loads(request.read().decode())
+        record["version"] = 1
+        self.experiments[record["id"]] = record
+        return Response(201, json=record)
+
+    def get_experiment(self, request: Request) -> Response:
+        id = request.url.path.rstrip("/").rsplit("/", 1)[-1]
+        row = self.experiments.get(id)
+        if row is None:
+            return Response(404)
+        return Response(200, json=row)
+
+    def update_experiment(self, request: Request) -> Response:
+        id = request.url.path.rstrip("/").rsplit("/", 1)[-1]
+        payload = json.loads(request.read().decode())
+        row = self.experiments.get(id)
+        if row is None:
+            return Response(404)
+        if row["version"] != payload["version"]:
+            return Response(409, json={"current": row})
+        if row["status"] != payload["status"] and not self._transition_allowed(
+            row["status"], payload["status"]
+        ):
+            return Response(422, json={"current": row})
+        row.update(
+            {
+                "status": payload["status"],
+                "notes": payload["notes"],
+                "abandon_reason": payload["abandon_reason"],
+                "version": row["version"] + 1,
+                "updated_at": self.now,
+            }
+        )
+        return Response(200, json=row)
+
+    @staticmethod
+    def _transition_allowed(current: str, new: str) -> bool:
+        transitions = {
+            ("aside", "discarded"),
+            ("discarded", "aside"),
+            ("aside", "backlog"),
+            ("backlog", "running"),
+            ("running", "backlog"),
+            ("running", "abandoned"),
+            ("running", "history"),
+        }
+        if current == new:
+            return current in {"aside", "backlog", "running", "history"}
+        return (current, new) in transitions
+
+
 @pytest.fixture
 def monkeypatch_hub_client(monkeypatch):
     monkeypatch.setenv("SKORE_HUB_API_KEY", "<key>")
@@ -165,6 +288,7 @@ class TestHubProjectContract:
             "skore._plugins.hub.artifact.media.data.TableReport.content_to_upload",
             lambda self: None,
         )
+        fake = FakeHubJournal()
         mocks = [
             ("get", "/projects/workspace", Response(200)),
             (
@@ -192,6 +316,41 @@ class TestHubProjectContract:
         for method, url, response in mocks:
             respx_mock.request(method=method, url=url).mock(response)
 
+        journal_routes = {
+            ("get", "projects/workspace/contract-hub/journal"): fake.get_journal,
+            (
+                "put",
+                "projects/workspace/contract-hub/journal/objective",
+            ): fake.put_objective,
+            (
+                "put",
+                "projects/workspace/contract-hub/journal/context",
+            ): fake.put_context,
+            (
+                "put",
+                "projects/workspace/contract-hub/journal/modelling-decisions",
+            ): fake.put_decisions,
+            (
+                "get",
+                "projects/workspace/contract-hub/experiments",
+            ): fake.list_experiments,
+            (
+                "post",
+                "projects/workspace/contract-hub/experiments",
+            ): fake.create_experiment,
+        }
+        for (method, url), handler in journal_routes.items():
+            respx_mock.request(method=method, url=url).mock(side_effect=handler)
+
+        respx_mock.request(
+            method="GET",
+            url__regex=r"projects/workspace/contract-hub/experiments/.+",
+        ).mock(side_effect=fake.get_experiment)
+        respx_mock.request(
+            method="PUT",
+            url__regex=r"projects/workspace/contract-hub/experiments/.+",
+        ).mock(side_effect=fake.update_experiment)
+
         project = Project(
             name="contract-hub",
             mode="hub",
@@ -204,16 +363,31 @@ class TestHubProjectContract:
         assert project.workspace == "workspace"
         assert project.tracking_uri is None
 
-        with pytest.raises(NotImplementedError):
-            project.experiments.frame()
-        with pytest.raises(NotImplementedError):
-            project.journal()
-        with pytest.raises(NotImplementedError):
-            project.set_objective("Predict prices.", version=0)
-        with pytest.raises(NotImplementedError):
-            project.set_context("Context.", version=0)
-        with pytest.raises(NotImplementedError):
-            project.set_modelling_decisions({"metric": "r2"}, version=0)
+        experiment = create_experiment(
+            project, "baseline", "What does the mean predict?"
+        )
+        assert project.experiments.get(experiment.id).status == "aside"
+        assert project.experiments.frame()["name"].tolist() == ["baseline"]
+
+        assert project.journal()["objective"]["version"] == 0
+        objective = project.set_objective("Predict prices.", version=0)
+        assert objective["text"] == "Predict prices."
+        assert project.journal()["objective"]["version"] == 1
+        context = project.set_context("The business context.", version=0)
+        assert context["text"] == "The business context."
+        assert project.journal()["context"]["version"] == 1
+        decisions = project.set_modelling_decisions(
+            {"metric": "r2", "horizon": None}, version=0
+        )
+        assert decisions["values"]["horizon"] is None
+        assert project.journal()["modelling_decisions"]["values"]["metric"] == "r2"
+
+        backlog = project.experiments.get(experiment.id).promote()
+        assert backlog.status == "backlog"
+        running = backlog.start()
+        assert running.status == "running"
+        with pytest.raises(JournalConflictError):
+            project.experiments.get(experiment.id).start()
 
         project.put("first", regression_report)
 
