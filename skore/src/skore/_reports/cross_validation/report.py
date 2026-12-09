@@ -30,6 +30,7 @@ from skore._utils.repr.markdown import (
 from skore._utils.repr.paginated_metrics import metrics_summary_html
 from skore._utils.repr.utils import repair_estimator_html_for_slotted_host
 from skore._utils.skrub import (
+    SKRUB_IGNORE_EXTRA_KEYS,
     SKRUB_X_KEY,
     SKRUB_Y_KEY,
     is_skrub_learner,
@@ -248,7 +249,9 @@ class CrossValidationReport(_BaseReport, DirNamesMixin):
                     "data must be provided when estimator is a SkrubLearner"
                 )
             self.learner_ = estimator
-            X_y_cv = skrub.as_data_op(estimator.data_op.skb.find_X_y()).skb.eval(data)
+            X_y_cv = skrub.as_data_op(estimator.data_op.skb.find_X_y()).skb.eval(
+                data | {SKRUB_IGNORE_EXTRA_KEYS: True}
+            )
             X, y = X_y_cv["X"], X_y_cv["y"]
             self._data = data | {SKRUB_X_KEY: X, SKRUB_Y_KEY: y}
             if splitter is None and (cv := X_y_cv.get("cv")) is not None:

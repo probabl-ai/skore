@@ -150,7 +150,9 @@
 .report-tabset:has(> .report-tab-input:nth-child(4):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:hover .report-tab-help-tip-3,
 .report-tabset:has(> .report-tab-input:nth-child(4):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:focus-within .report-tab-help-tip-3,
 .report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:hover .report-tab-help-tip-4,
-.report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:focus-within .report-tab-help-tip-4 {
+.report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:focus-within .report-tab-help-tip-4,
+.report-tabset:has(> .report-tab-input:nth-child(6):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:hover .report-tab-help-tip-5,
+.report-tabset:has(> .report-tab-input:nth-child(6):checked) > .report-tablist-row > .report-tablist-help > .report-tab-help-global:focus-within .report-tab-help-tip-5 {
     visibility: visible;
     opacity: 1;
 }
@@ -177,6 +179,9 @@
 }
 
 .report-tab-label {
+    display: inline-flex;
+    align-items: center;
+    gap: 0.35em;
     cursor: pointer;
     user-select: none;
     color: var(--color-blue);
@@ -198,8 +203,10 @@
 .report-tabset:has(> .report-tab-input:nth-child(2):checked) > .report-tablist-row > .report-tablist > .report-tab-item:nth-child(2) > .report-tab-label,
 .report-tabset:has(> .report-tab-input:nth-child(3):checked) > .report-tablist-row > .report-tablist > .report-tab-item:nth-child(3) > .report-tab-label,
 .report-tabset:has(> .report-tab-input:nth-child(4):checked) > .report-tablist-row > .report-tablist > .report-tab-item:nth-child(4) > .report-tab-label,
-.report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tablist-row > .report-tablist > .report-tab-item:nth-child(5) > .report-tab-label {
-    border-bottom-color: var(--color-blue);
+.report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tablist-row > .report-tablist > .report-tab-item:nth-child(5) > .report-tab-label,
+.report-tabset:has(> .report-tab-input:nth-child(6):checked) > .report-tablist-row > .report-tablist > .report-tab-item:nth-child(6) > .report-tab-label {
+    border-bottom-color: currentColor;
+    opacity: 1;
 }
 
 .report-tab-panels {
@@ -214,7 +221,8 @@
 .report-tabset:has(> .report-tab-input:nth-child(2):checked) > .report-tab-panels > .report-tab-panel:nth-child(2),
 .report-tabset:has(> .report-tab-input:nth-child(3):checked) > .report-tab-panels > .report-tab-panel:nth-child(3),
 .report-tabset:has(> .report-tab-input:nth-child(4):checked) > .report-tab-panels > .report-tab-panel:nth-child(4),
-.report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tab-panels > .report-tab-panel:nth-child(5) {
+.report-tabset:has(> .report-tab-input:nth-child(5):checked) > .report-tab-panels > .report-tab-panel:nth-child(5),
+.report-tabset:has(> .report-tab-input:nth-child(6):checked) > .report-tab-panels > .report-tab-panel:nth-child(6) {
     display: block;
 }
 
@@ -356,6 +364,43 @@
     font-size: 12px;
     font-style: italic;
     opacity: 0.85;
+}
+
+/* Tab icons */
+.report-tab-icon {
+    flex-shrink: 0;
+}
+
+/* Distinct Checks tab section styling */
+.report-tab-label-issue {
+    color: var(--color-check-issue);
+}
+
+.report-tab-label-tip {
+    color: var(--color-check-tip);
+}
+
+.report-tab-label-passed {
+    color: var(--color-check-passed);
+}
+
+.report-tab-label-not_applicable,
+.report-tab-label-skipped,
+.report-tab-label-ignored {
+    color: var(--color-check-muted);
+}
+
+.report-tab-label-issue:hover,
+.report-tab-label-tip:hover,
+.report-tab-label-passed:hover,
+.report-tab-label-not_applicable:hover,
+.report-tab-label-skipped:hover,
+.report-tab-label-ignored:hover {
+    background-color: color-mix(in srgb, currentColor 12%, transparent);
+}
+
+.report-tab-label.report-tab-empty {
+    opacity: 0.7;
 }
 
 .comparison-report-select-row {

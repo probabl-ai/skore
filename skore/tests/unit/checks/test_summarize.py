@@ -77,6 +77,41 @@ def test_repr_html_merges_estimators_with_same_explanation():
     assert html.count("Same reason.") == 1
 
 
+def test_repr_html_distinguishable_section_icons_and_classes():
+    """HTML repr includes distinct section classes and icons for checks."""
+    embedded = display(
+        {
+            "SKD001": {**_MOCK_ISSUE, "section": "issue", "explanation": "Some issue."},
+            "SKD002": {
+                "title": "Mock tip",
+                "docs_url": None,
+                "section": "tip",
+                "explanation": "Some tip.",
+            },
+            "SKD003": {
+                "title": "Mock pass",
+                "docs_url": None,
+                "section": "passed",
+                "explanation": None,
+            },
+        }
+    )._embedded_repr_html()
+    assert 'class="report-tab-label report-tab-label-issue"' in embedded
+    assert 'class="report-tab-label report-tab-label-tip"' in embedded
+    assert 'class="report-tab-label report-tab-label-passed"' in embedded
+    assert (
+        'class="report-tab-label report-tab-label-not_applicable report-tab-empty"'
+        in embedded
+    )
+    assert (
+        'class="report-tab-label report-tab-label-skipped report-tab-empty"' in embedded
+    )
+    assert (
+        'class="report-tab-label report-tab-label-ignored report-tab-empty"' in embedded
+    )
+    assert embedded.count('<svg class="report-tab-icon"') == 3
+
+
 def test_frame_raises_for_invalid_section():
     """`frame(section=...)` rejects values outside the known set."""
     result = display({"SKD001": {**_MOCK_ISSUE, "explanation": "Single reason."}})

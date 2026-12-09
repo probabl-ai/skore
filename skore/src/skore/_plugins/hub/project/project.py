@@ -24,6 +24,11 @@ from skore._plugins.hub.json import dumps
 
 if TYPE_CHECKING:
     from skore._project.experiments import ExperimentRecord, OnSameStatus
+    from skore._project.types import (
+        JournalRecord,
+        ModellingDecisionsRecord,
+        ProjectTextRecord,
+    )
 
     P = ParamSpec("P")
     R = TypeVar("R")
@@ -498,6 +503,24 @@ class Project:
     ) -> ExperimentRecord:
         """Replace an experiment record when ``version`` is current."""
         raise NotImplementedError("The hub backend does not store experiments.")
+
+    def journal(self) -> JournalRecord:
+        """Return the objective, context, and modelling decisions."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the objective when ``version`` is still current."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Store the context when ``version`` is still current."""
+        raise NotImplementedError("The hub backend does not store the journal.")
+
+    def write_modelling_decisions(
+        self, values: dict[str, str | None], version: int
+    ) -> ModellingDecisionsRecord:
+        """Store modelling decisions when ``version`` is still current."""
+        raise NotImplementedError("The hub backend does not store the journal.")
 
     @staticmethod
     @ensure_host_is_valid
