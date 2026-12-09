@@ -30,9 +30,9 @@ from skore._utils.repr.markdown import (
 from skore._utils.repr.paginated_metrics import metrics_summary_html
 from skore._utils.repr.utils import repair_estimator_html_for_slotted_host
 from skore._utils.skrub import (
+    SKRUB_IGNORE_EXTRA_KEYS,
     SKRUB_X_KEY,
     SKRUB_Y_KEY,
-    SKRUB_IGNORE_EXTRA_KEYS,
     is_skrub_learner,
     to_estimator,
     to_learner,
