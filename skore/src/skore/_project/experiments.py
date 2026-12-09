@@ -31,7 +31,7 @@ class ExperimentRecord(TypedDict):
     name: str
     status: ExperimentStatus
     question: str
-    plan: str | None
+    notes: str | None
     source_id: str | None
     check_code: str | None
     abandon_reason: str | None
@@ -45,7 +45,7 @@ EXPERIMENT_COLUMNS = (
     "name",
     "status",
     "question",
-    "plan",
+    "notes",
     "source_id",
     "check_code",
     "abandon_reason",
@@ -54,7 +54,7 @@ EXPERIMENT_COLUMNS = (
     "updated_at",
 )
 TRIAGE_STATUSES = frozenset({"aside", "discarded"})
-PLAN_STATUSES = frozenset({"aside", "backlog", "running"})
+NOTES_STATUSES = frozenset({"aside", "backlog", "running", "history"})
 RUN_STATUSES = frozenset({"backlog", "running"})
 _TRANSITIONS = frozenset(
     {
@@ -86,7 +86,7 @@ def normalize_record(
     if not question:
         raise ValueError("An experiment question is required.")
     optional: dict[str, str | None] = {}
-    for key in ("plan", "source_id", "check_code", "abandon_reason"):
+    for key in ("notes", "source_id", "check_code", "abandon_reason"):
         value = record.get(key)
         if value is None:
             optional[key] = None
@@ -102,7 +102,7 @@ def normalize_record(
         "name": name,
         "status": status,
         "question": question,
-        "plan": optional["plan"],
+        "notes": optional["notes"],
         "source_id": optional["source_id"],
         "check_code": optional["check_code"],
         "abandon_reason": optional["abandon_reason"],
@@ -115,7 +115,7 @@ def normalize_record(
 def is_transition_allowed(current: ExperimentStatus, new: ExperimentStatus) -> bool:
     """Return whether a record in ``current`` may move to ``new``."""
     if current == new:
-        return current in PLAN_STATUSES
+        return current in NOTES_STATUSES
     return (current, new) in _TRANSITIONS
 
 
@@ -141,8 +141,8 @@ class Experiment:
         Where this experiment sits.
     question : str
         The question this experiment is meant to answer.
-    plan : str or None
-        How to run this experiment, or ``None`` when it has no plan yet.
+    notes : str or None
+        Notes for this experiment, or ``None``.
     source_id : str or None
         The report or experiment id that raised this record, when one did.
     check_code : str or None
@@ -162,7 +162,7 @@ class Experiment:
     name: str
     status: ExperimentStatus
     question: str
-    plan: str | None
+    notes: str | None
     source_id: str | None
     check_code: str | None
     abandon_reason: str | None
@@ -201,16 +201,16 @@ class Experiment:
             {**self._record, "status": status}, on_same_status="noop"
         )
 
-    def promote(self, plan: str | None = None) -> Experiment:
+    def promote(self, notes: str | None = None) -> Experiment:
         """Move an ``aside`` experiment to the backlog.
 
-        ``plan`` is optional. Promoting a record that is already in the backlog
-        does not write, and a plan passed to that call is ignored.
+        ``notes`` is optional. Promoting a record that is already in the backlog
+        does not write, and notes passed to that call are ignored.
 
         Parameters
         ----------
-        plan : str or None, default=None
-            How the experiment will be run. Replaces the stored plan when given.
+        notes : str or None, default=None
+            Experiment notes. Replaces the stored notes when given.
 
         Returns
         -------
@@ -223,37 +223,37 @@ class Experiment:
                 "Promote an experiment that is 'aside'."
             )
         record = {**self._record, "status": "backlog"}
-        if plan is not None:
-            text = plan.strip()
+        if notes is not None:
+            text = notes.strip()
             if not text:
-                raise ValueError("promote() does not accept a blank plan.")
-            record["plan"] = text
+                raise ValueError("promote() does not accept blank notes.")
+            record["notes"] = text
         return self._project._update_experiment(record, on_same_status="noop")
 
-    def update_plan(self, plan: str) -> Experiment:
-        """Replace the plan while the experiment is not finished.
+    def update_notes(self, notes: str) -> Experiment:
+        """Replace the experiment notes.
 
-        The plan can change in ``aside``, ``backlog``, and ``running``. It is
-        frozen once the experiment is ``history`` or ``abandoned``.
+        Notes can change in ``aside``, ``backlog``, ``running``, and
+        ``history``. They are frozen in ``discarded`` and ``abandoned``.
 
         Parameters
         ----------
-        plan : str
-            The new plan. A blank plan is rejected.
+        notes : str
+            The new notes. Blank notes are rejected.
 
         Returns
         -------
         experiment : Experiment
-            The handle after the plan is stored.
+            The handle after the notes are stored.
         """
-        text = plan.strip()
+        text = notes.strip()
         if not text:
-            raise ValueError("A plan cannot be blank.")
-        if self.status not in PLAN_STATUSES:
+            raise ValueError("Notes cannot be blank.")
+        if self.status not in NOTES_STATUSES:
             raise ValueError(
-                f"Cannot update the plan of an experiment in status {self.status!r}."
+                f"Cannot update the notes of an experiment in status {self.status!r}."
             )
-        return self._project._update_experiment({**self._record, "plan": text})
+        return self._project._update_experiment({**self._record, "notes": text})
 
     def start(self) -> Experiment:
         """Move a backlog experiment to ``running``.
@@ -354,8 +354,7 @@ class Experiment:
         stored = current._project.experiments.get(current.id)
         if stored.version != current.version:
             raise JournalConflictError(
-                f"Experiment {current.name!r} changed since it was read.",
-                current=stored._record,
+                f"Experiment {current.name!r} changed since it was read."
             )
         try:
             report = evaluate(estimator, X, y, **evaluate_kwargs)
@@ -384,7 +383,7 @@ class Experiments:
     def frame(self) -> DataFrame:
         """Return the stored columns, one row per experiment, ordered by creation time.
 
-        The columns are ``id``, ``name``, ``status``, ``question``, ``plan``,
+        The columns are ``id``, ``name``, ``status``, ``question``, ``notes``,
         ``source_id``, ``check_code``, ``abandon_reason``, ``version``,
         ``created_at``, and ``updated_at``. An empty project returns a frame
         with those columns and no rows.

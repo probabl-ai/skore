@@ -32,3 +32,27 @@ class ReportMetadata(TypedDict):
     roc_auc_std: float | None
     fit_time_std: float | None
     predict_time_std: float | None
+
+
+class ProjectTextRecord(TypedDict):
+    """One versioned text record, the objective or the context."""
+
+    text: str
+    version: int
+    updated_at: str | None
+
+
+class ModellingDecisionsRecord(TypedDict):
+    """The modelling decisions stored on a project."""
+
+    values: dict[str, str | None]
+    version: int
+    updated_at: str | None
+
+
+class JournalRecord(TypedDict):
+    """The project-level journal records."""
+
+    objective: ProjectTextRecord
+    context: ProjectTextRecord
+    modelling_decisions: ModellingDecisionsRecord

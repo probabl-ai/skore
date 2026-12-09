@@ -1,0 +1,243 @@
+===================================
+What's new in skore — November 2026
+===================================
+
+New check SKD017: duplicate rows across train and test
+------------------------------------------------------
+
+When a row appears more than once in a dataset, one instance can end up in the train set while the other is put in the test set. This is a special case of data leakage which results in the final score being artificially inflated. A new check, with code
+SKD017, detects duplicates to avoid this issue. See :pr:`3331` by :user:`yashvisharma1204`.
+
+.. code-block:: python
+
+    import numpy as np
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+
+    import skore
+
+    X, y = make_classification(n_samples=200, n_features=5, random_state=0)
+    X = np.vstack([X, X[:40]])  # duplicate 40 rows
+    y = np.concatenate([y, y[:40]])
+
+    report = skore.evaluate(LogisticRegression(), X, y, splitter=3)
+    report.checks.summarize().frame().query("code == 'SKD017'")[
+        ["code", "section", "title"]
+    ]
+
+    #   code section                                title
+    # SKD017   issue Duplicate rows across train and test
+    #
+    # the explanation reads: "80 row(s) (33.3% of the dataset) are duplicated.
+    # Duplicate rows leak across a train/test split and inflate the reported
+    # score. If they are not legitimate, de-duplicate the dataset before
+    # splitting."
+
+CalibrationDisplay is available on CrossValidationReport
+--------------------------------------------------------
+
+The calibration display is now available for cross-validation
+reports, using the :meth:`~skore.CrossValidationReport.inspection.calibration_curve`
+method. See :pr:`3102` by :user:`snath-xoc`.
+
+.. code-block:: python
+
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+
+    import skore
+
+    X, y = make_classification(n_samples=300, n_features=4, random_state=0)
+    report = skore.evaluate(LogisticRegression(), X, y, splitter=3)
+    report.inspection.calibration_curve().frame().head(3)
+
+    #   predicted_probability  fraction_of_positives data_source  label  split
+    # 0              0.009068                   0.05        test      0      0
+    # 1              0.045834                   0.05        test      0      0
+    # 2              0.325759                   0.40        test      0      0
+    # ...
+
+``evaluate`` accepts only arrays and dataframes
+-----------------------------------------------
+
+:func:`~skore.evaluate` no longer accepts lists, tuples, dicts, or sparse
+matrices for ``X`` and ``y``; to evaluate models on different feature matrices, use :func:`~skore.compare`. See :pr:`3372` by :user:`glemaitre`.
+
+.. code-block:: python
+
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+
+    import skore
+
+    X, y = make_classification(n_samples=100, n_features=4, random_state=0)
+    skore.evaluate(LogisticRegression(), X.tolist(), y.tolist(), splitter=3)
+
+    # # before
+    # (lists raised a different error; sparse matrices and tuples were accepted)
+    #
+    # # after
+    # TypeError: X and y must be a NumPy array, a dataframe, a Series, or None.
+    # To compare estimators evaluated on different feature matrices, call
+    # evaluate() once per model, then use skore.compare().
+
+``data.summarize`` handles mixed inputs and colliding names
+-----------------------------------------------------------
+
+Two bugs in :meth:`~skore.EstimatorReport.data.summarize` were fixed:
+
+- Passing containers of different types (e.g. a pandas feature frame with a polars target) no longer fails: the target is now converted to the feature frame's backend first. See :pr:`3371` by :user:`glemaitre`.
+- When a feature shared its name with the target, the target column was shown as ``<name>_right``; the colliding target is now renamed to ``<name>__y``. See :pr:`3375` by :user:`glemaitre`.
+
+.. code-block:: python
+
+    import pandas as pd
+    from sklearn.datasets import make_regression
+    from sklearn.linear_model import LinearRegression
+
+    import skore
+
+    X, y = make_regression(n_samples=50, n_features=2, random_state=0)
+    frame = pd.DataFrame(X, columns=["target", "x"])
+    target = pd.Series(y, name="target")
+
+    report = skore.EstimatorReport(
+        LinearRegression(), X_train=frame, y_train=target,
+        X_test=frame, y_test=target,
+    )
+    report.data.summarize().frame().head(3)
+
+    # # before
+    #      target         x  target_right
+    # 0  0.010500  1.785870   108.739024
+    # ...
+    #
+    # # after
+    #      target         x   target__y
+    # 0  0.010500  1.785870  108.739024
+    # 1  1.532779  1.469359  154.068540
+    # 2  1.139401 -1.234826  -26.584927
+
+CoefficientsDisplay fixes
+-------------------------
+
+Two bugs in the coefficients display were fixed:
+
+- With ``scale_features=True``, passing a dataframe feature matrix led to using the sample standard deviation (``ddof=1``) while passing a NumPy array led to using the population standard deviation (``ddof=0``); both now use ``ddof=0``, as this is the behaviour of ``StandardScaler``. See :pr:`3264` by :user:`L4XB`.
+- Unnamed features are now consistently labeled ``Feature #0``, ``Feature #1``, ... everywhere. See :pr:`3374` by :user:`glemaitre`.
+
+Metrics summary keeps ``pos_label``
+-----------------------------------
+
+With ``pos_label`` set, the rows of ``Precision`` and ``Recall`` in the metrics
+summary used to show ``label=None``, because the ``average="binary"``
+normalization was not propagated to the display. The summary now shows the
+positive label. See :pr:`3380` by :user:`Mahajan-Sachin`.
+
+.. code-block:: python
+
+    from sklearn.datasets import make_classification
+    from sklearn.linear_model import LogisticRegression
+
+    import skore
+
+    X, y = make_classification(n_samples=100, n_features=4, random_state=0)
+    report = skore.evaluate(LogisticRegression(), X, y, splitter=3, pos_label=1)
+    report.metrics.summarize().frame(flat_index=False).loc[["precision", "recall"]]
+
+    # # before
+    # estimator       LogisticRegression
+    # aggregate                     mean       std
+    # metric    label
+    # precision None               0.898148  0.131273
+    # recall    None               0.861520  0.188339
+    #
+    # # after
+    # estimator       LogisticRegression
+    # aggregate                     mean       std
+    # metric    label
+    # precision 1               0.898148  0.131273
+    # recall    1               0.861520  0.188339
+
+``set_style`` fixes
+-------------------
+
+Two bugs in ``set_style`` were fixed:
+
+- When ``policy="update"``, nested dictionaries were dropped completely; they are now merged properly. See :pr:`3365` by :user:`glemaitre`.
+- With ``policy="override"``, omitting style groups led to resetting them to their default values; they are now left unchanged. See :pr:`3368` by :user:`glemaitre`.
+
+Prefit EstimatorReport reloads without training data
+----------------------------------------------------
+
+Calling ``Project.get`` on an :class:`~skore.EstimatorReport` built with ``splitter="prefit"`` no longer fails. See :pr:`3347` by :user:`glemaitre`.
+
+Hub project fixes
+-----------------
+
+Two fixes for hub projects:
+
+- The metrics of a cross-validation report uploaded to the hub are now uploaded in the same order as :meth:`~skore.CrossValidationReport.metrics.summarize`, so the full report and its splits agree. See :pr:`3385` by :user:`GaetandeCast`.
+- :meth:`~skore.Project.get` now also recovers check results. See :pr:`3361` by :user:`GaetandeCast`.
+
+Clearer traceback when fitting fails
+------------------------------------
+
+When fitting an estimator raises inside an :class:`~skore.EstimatorReport`, the reported traceback now points more clearly at the actual failure. See :pr:`3390` by :user:`jeromedockes`.
+
+Clearer error messages
+----------------------
+
+Two error messages are now more actionable:
+
+- The error raised when a mapping used as a metric argument has non-string keys now lists the offending keys. See :pr:`3384` by :user:`AHS0003`.
+
+    .. code-block:: python
+
+        from sklearn.datasets import make_regression
+        from sklearn.linear_model import Ridge
+        from sklearn.model_selection import train_test_split
+        from skore import EstimatorReport
+
+        X, y = make_regression(n_samples=100, n_features=4, random_state=0)
+        X_train, X_test, y_train, y_test = train_test_split(X, y, random_state=0)
+        report = EstimatorReport(
+            Ridge(), X_train=X_train, y_train=y_train, X_test=X_test, y_test=y_test
+        )
+
+        report.inspection.permutation_importance(metric={1: "r2"}, seed=0)
+
+        # # before
+        # TypeError: Only string keys are support for mappings
+        #
+        # # after
+        # ValueError: metric={1: 'r2'} is not a valid metric: Non-string types were
+        # found in the keys of the given dict. scoring={1: 'r2'}
+
+
+- When using the Hub backend, the "No API key found" error now prints a suggested ``skore hub api-key generate`` command with actual host and workspace values instead of ``<host>`` and ``<workspace>`` placeholders. See :pr:`3379` by :user:`auguste-probabl`.
+
+
+Calibration curve plotting fixes
+--------------------------------
+
+Two plotting bugs were fixed:
+
+- When more than one class was plotted, the figure drew two legends, one from the figure and one from the axes, and the second one repeated the classes; there is now a single legend listing each class once plus the "Perfectly calibrated" line. See :pr:`3402` by :user:`GaetandeCast`.
+- When a class was absent from the test set, the curve probabilities were aligned with the classes found in the test set instead of the estimator's own classes, so curves could be mapped to the wrong classes; they are now aligned with the estimator's classes. See :pr:`3367` by :user:`direkkakkar319-ops`.
+
+----
+
+Thanks to the following contributors for their work this month (in no particular order):
+
+- :user:`glemaitre`
+- :user:`GaetandeCast`
+- :user:`yashvisharma1204`
+- :user:`snath-xoc`
+- :user:`Mahajan-Sachin`
+- :user:`L4XB`
+- :user:`jeromedockes`
+- :user:`AHS0003`
+- :user:`direkkakkar319-ops`
+- :user:`auguste-probabl`
+- :user:`rcap107`
