@@ -444,7 +444,7 @@ skops==0.16.0
     # via mlflow
 skore-skills==0.8.0
     # via skore (skore/pyproject.toml)
-skrub==0.10.1
+skrub==0.11.0
     # via
     #   --override skore/overrides.txt
     #   skore (skore/pyproject.toml)
