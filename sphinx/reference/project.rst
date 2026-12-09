@@ -24,6 +24,7 @@ These functions and classes are meant for managing a `Project` and its reports.
    Project.get
    Project.summarize
    Project.sync
+   Project.experiments
    Project.delete
 
 Skore project's summary
@@ -53,3 +54,38 @@ The returned object is not intended to be instantiated directly. Always use
    Summary.frame
    Summary.query
    Summary.compare
+
+Experiments
+^^^^^^^^^^^
+
+An experiment is one unit of work on a project: an idea, a backlog item, or a
+finished run.
+
+.. autosummary::
+   :toctree: api/
+   :template: class_with_accessors.rst
+
+   Experiment
+   Experiments
+
+.. rubric:: Methods
+
+.. autosummary::
+   :toctree: api/
+   :template: class_methods_no_index.rst
+
+   Experiment.decide
+   Experiment.promote
+   Experiment.update_notes
+   Experiment.start
+   Experiment.release
+   Experiment.abandon
+   Experiment.run
+   Experiments.frame
+   Experiments.get
+
+.. autosummary::
+   :toctree: api/
+   :template: base.rst
+
+   agent.create_experiment

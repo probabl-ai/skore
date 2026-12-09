@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import cached_property
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, get_args
 
@@ -9,9 +10,21 @@ from pandas import DataFrame, Index, MultiIndex, RangeIndex
 
 from skore._project import plugin
 from skore._project.dependencies import assert_optional_dependencies_installed
+from skore._project.experiments import (
+    Experiment,
+    ExperimentRecord,
+    Experiments,
+    OnSameStatus,
+    normalize_record,
+)
 from skore._project.summary import Summary
 from skore._project.sync import synchronize
-from skore._project.types import ProjectMode
+from skore._project.types import (
+    JournalRecord,
+    ModellingDecisionsRecord,
+    ProjectMode,
+    ProjectTextRecord,
+)
 
 if TYPE_CHECKING:
     from skore import CrossValidationReport, EstimatorReport
@@ -32,6 +45,11 @@ class Project:
     :func:`~skore.Project.sync`, respectively to insert a key-report pair into the
     project, obtain the metadata/metrics of the inserted reports, get a specific report
     by its id, and synchronize reports between projects.
+    :attr:`~skore.Project.experiments` lists the experiments stored in the project.
+    :meth:`~skore.Project.journal`, :meth:`~skore.Project.set_objective`,
+    :meth:`~skore.Project.set_context`, and
+    :meth:`~skore.Project.set_modelling_decisions` read and update the versioned
+    journal records.
     :func:`~skore.Project.delete` removes the project.
 
     Three mutually exclusive modes are available and can be configured using the
@@ -269,6 +287,122 @@ class Project:
         if self.__mode == "mlflow":
             return self.__project.tracking_uri
         return None
+
+    @cached_property
+    def experiments(self) -> Experiments:
+        """The experiments stored in this project."""
+        return Experiments(self)
+
+    def journal(self) -> JournalRecord:
+        """Return the project's objective, context, and modelling decisions.
+
+        Returns
+        -------
+        journal : JournalRecord
+            The stored ``objective``, ``context``, and ``modelling_decisions``
+            records, each with its ``version`` and ``updated_at``.
+        """
+        return self.__project.journal()
+
+    def set_objective(self, text: str, version: int) -> ProjectTextRecord:
+        """Replace the project objective when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The objective to store. An empty string clears the record.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored objective.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string (found '{type(text)}').")
+        return self.__project.write_objective(text, version)
+
+    def set_context(self, text: str, version: int) -> ProjectTextRecord:
+        """Replace the project context when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The context to store. An empty string clears the record.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored context.
+        """
+        if not isinstance(text, str):
+            raise TypeError(f"text must be a string (found '{type(text)}').")
+        return self.__project.write_context(text, version)
+
+    def set_modelling_decisions(
+        self, values: dict[str, str | None], version: int
+    ) -> ModellingDecisionsRecord:
+        """Replace modelling decisions when ``version`` is still current.
+
+        Parameters
+        ----------
+        values : dict[str, str or None]
+            The map to store. ``None`` values are kept.
+        version : int
+            The version this write is based on. A stale version raises
+            ``JournalConflictError``.
+
+        Returns
+        -------
+        record : ModellingDecisionsRecord
+            The stored modelling decisions.
+        """
+        if not isinstance(values, dict):
+            raise TypeError(f"values must be a dictionary (found '{type(values)}').")
+        for key, value in values.items():
+            if not isinstance(key, str):
+                raise TypeError(
+                    f"Modelling decision keys must be strings (found '{type(key)}')."
+                )
+            if value is not None and not isinstance(value, str):
+                raise TypeError(
+                    "Modelling decision values must be strings or None "
+                    f"(found '{type(value)}' for {key!r})."
+                )
+        return self.__project.write_modelling_decisions(dict(values), version)
+
+    def _experiment_records(self) -> list[ExperimentRecord]:
+        """Return every stored experiment record in normalized form."""
+        return [normalize_record(record) for record in self.__project.experiments()]
+
+    def _experiment_record(self, id: str) -> ExperimentRecord | None:
+        """Return the stored experiment record for ``id`` in normalized form."""
+        record = self.__project.get_experiment(id)
+        return None if record is None else normalize_record(record)
+
+    def _create_experiment(self, record: ExperimentRecord) -> Experiment:
+        """Store a new experiment record and return a handle on it."""
+        stored = self.__project.create_experiment(normalize_record(record))
+        return Experiment(self, **normalize_record(stored))
+
+    def _update_experiment(
+        self,
+        record: dict[str, Any],
+        *,
+        on_same_status: OnSameStatus = "write",
+    ) -> Experiment:
+        """Replace one experiment record and return a handle on the stored record."""
+        normalized = normalize_record(record)
+        stored = self.__project.update_experiment(
+            normalized,
+            on_same_status=on_same_status,
+        )
+        return Experiment(self, **normalize_record(stored))
 
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """
