@@ -32,6 +32,7 @@ from skore._utils.repr.utils import repair_estimator_html_for_slotted_host
 from skore._utils.skrub import (
     SKRUB_X_KEY,
     SKRUB_Y_KEY,
+    SKRUB_IGNORE_EXTRA_KEYS,
     is_skrub_learner,
     to_estimator,
     to_learner,
@@ -249,7 +250,7 @@ class CrossValidationReport(_BaseReport, DirNamesMixin):
                 )
             self.learner_ = estimator
             X_y_cv = skrub.as_data_op(estimator.data_op.skb.find_X_y()).skb.eval(
-                data | {"_skrub_ignore_extra_keys": True}
+                data | {SKRUB_IGNORE_EXTRA_KEYS: True}
             )
             X, y = X_y_cv["X"], X_y_cv["y"]
             self._data = data | {SKRUB_X_KEY: X, SKRUB_Y_KEY: y}
