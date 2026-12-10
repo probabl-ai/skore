@@ -440,7 +440,9 @@ skops==0.16.0
 skore-skills==0.8.0
     # via skore (skore/pyproject.toml)
 skrub==0.11.0
-    # via skore (skore/pyproject.toml)
+    # via
+    #   --override skore/overrides.txt
+    #   skore (skore/pyproject.toml)
 smmap==5.0.3
     # via gitdb
 sqlalchemy==2.1.5

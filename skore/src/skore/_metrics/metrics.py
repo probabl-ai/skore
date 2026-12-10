@@ -19,7 +19,7 @@ from sklearn.metrics._scorer import _BaseScorer
 from skore._sklearn.types import DataSource, PositiveLabel
 from skore._utils.cache_key import make_cache_key
 from skore._utils.callable import _callable_name
-from skore._utils.skrub import SKRUB_X_KEY
+from skore._utils.skrub import SKRUB_PREDICTIONS_KEY, SKRUB_X_KEY
 
 if TYPE_CHECKING:
     from skore import EstimatorReport
@@ -849,7 +849,7 @@ class Score(Metric):
                 skrub_predictions[name] = value
 
         return report.learner_.score(
-            data | {"_skrub_predictions": skrub_predictions}, **kwargs
+            data | {SKRUB_PREDICTIONS_KEY: skrub_predictions}, **kwargs
         )
 
 
