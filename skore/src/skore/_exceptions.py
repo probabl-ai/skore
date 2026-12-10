@@ -43,3 +43,7 @@ class JournalConflictError(RuntimeError):
     def __init__(self, message: str, *, current: ExperimentRecord) -> None:
         super().__init__(message)
         self.current = current
+
+
+class PredictionShapeMismatchError(ValueError):
+    """Predictions and targets do not have compatible shapes for a display."""

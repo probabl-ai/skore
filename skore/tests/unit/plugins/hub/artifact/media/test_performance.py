@@ -1,6 +1,10 @@
+import numpy as np
 from pydantic import ValidationError
 from pytest import mark, param, raises
+from sklearn.base import BaseEstimator, RegressorMixin
+from sklearn.dummy import DummyRegressor
 
+from skore import evaluate
 from skore._plugins.hub.artifact.media import (
     ConfusionMatrixDataFrameTestAll,
     ConfusionMatrixDataFrameTestNone,
@@ -15,6 +19,20 @@ from skore._plugins.hub.artifact.media import (
 )
 from skore._plugins.hub.artifact.serializer import Serializer
 from skore._plugins.hub.json import dumps
+
+
+class QuantileRegressor(RegressorMixin, BaseEstimator):
+    """
+    Emulate a regressor that outputs 2D predictions containing quantiles, like TabICL.
+    """
+
+    def fit(self, X, y):
+        self.regressor_ = DummyRegressor().fit(X, y)
+        return self
+
+    def predict(self, X):
+        y_pred = self.regressor_.predict(X)
+        return np.column_stack([y_pred - 1, y_pred, y_pred + 1])
 
 
 @mark.filterwarnings(
@@ -269,3 +287,12 @@ def test_performance(
         match=f"Input should be an instance of {report.__class__.__name__}",
     ):
         Media(project=project, report=None)
+
+
+def test_prediction_error_skipped_for_multicolumn_predictions(project):
+    X = np.random.default_rng(0).normal(size=(20, 3))
+    y = np.random.default_rng(1).normal(size=20)
+    report = evaluate(QuantileRegressor(), X=X, y=y, splitter=2)
+
+    for Media in (PredictionErrorDataFrameTest, PredictionErrorDataFrameTrain):
+        assert Media(project=project, report=report).content_to_upload() is None

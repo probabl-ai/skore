@@ -17,6 +17,7 @@ from skore._displays.utils import (
     _reorder_categoricals_by_appearance,
     _validate_style_kwargs,
 )
+from skore._exceptions import PredictionShapeMismatchError
 from skore._externals.sklearn_compat import _safe_indexing
 
 if TYPE_CHECKING:
@@ -548,6 +549,22 @@ class PredictionErrorDisplay(DisplayMixin):
         else:
             y_true_sample = check_array(y_true, ensure_2d=False)
             y_pred_sample = check_array(y_pred, ensure_2d=False)
+
+        if ml_task == "multioutput-regression":
+            if y_true_sample.ndim != 2 or y_pred_sample.shape != y_true_sample.shape:
+                raise PredictionShapeMismatchError(
+                    "Prediction error display requires multi-output predictions to "
+                    "have the same shape as the targets; got y_true with shape "
+                    f"{y_true_sample.shape} and y_pred with shape "
+                    f"{y_pred_sample.shape}."
+                )
+        elif y_true_sample.ndim != 1 or y_pred_sample.ndim != 1:
+            raise PredictionShapeMismatchError(
+                "Prediction error display requires single-output predictions to be "
+                "one-dimensional; got y_true with shape "
+                f"{y_true_sample.shape} and y_pred with shape "
+                f"{y_pred_sample.shape}."
+            )
 
         residuals_sample = y_true_sample - y_pred_sample
         n = len(y_true_sample)
