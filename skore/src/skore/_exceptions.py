@@ -25,17 +25,7 @@ class ProjectLoadError(Exception):
 
 
 class JournalConflictError(RuntimeError):
-    """A journal write was based on an outdated record.
-
-    Attributes
-    ----------
-    current : dict
-        The stored record, including ``id``, ``status``, ``plan``, and ``version``.
-    """
-
-    def __init__(self, message: str, *, current: ExperimentRecord) -> None:
-        super().__init__(message)
-        self.current = current
+    """A journal write was based on an outdated record."""
 
 
 class PredictionShapeMismatchError(ValueError):
