@@ -81,6 +81,40 @@ To retrieve a specific report for which you have its ``id`` (as returned by
 :meth:`Project.summarize`), use the :meth:`Project.get` method.
 :meth:`Project.delete` removes the project itself.
 
+The journal
+-----------
+
+A project holds a journal that every user and agent working on it shares. The
+journal keeps the project objective, the project context, and the modelling
+decisions. Read all three records at once with :meth:`Project.journal`.
+
+.. code-block:: python
+
+   journal = project.journal()
+   journal["objective"]
+   # {'text': 'Predict house prices.', 'version': 2, 'updated_at': '...'}
+
+Every record carries a ``version``. A write names the version it is based on,
+so two concurrent writes cannot silently overwrite each other. A write based on
+a stale version raises :class:`~skore._exceptions.JournalConflictError`. Read
+the record again and retry with its new version.
+
+.. code-block:: python
+
+   project.set_objective("Predict house prices.", version=journal["objective"]["version"])
+   project.set_context("We sell to real-estate agents.", version=0)
+   project.set_modelling_decisions({"metric": "rmse", "horizon": None}, version=0)
+
+Modelling decisions are a map of snake-case keys to strings. A ``None`` value
+means the field does not apply and is omitted from rendered tables; an empty
+string means it applies but has no answer yet and stays visible. The library
+does not validate the keys; the skills that frame the problem own those rules.
+
+The rendered journal also includes the status, the history, the backlog, and
+the ideas of the project. Those come from the project's experiments rather than
+from journal records. :meth:`Summary.to_markdown` renders the full journal, and
+the HTML representation of a summary shows it above the report table.
+
 .. _synchronizing-projects:
 
 Synchronizing projects
@@ -113,6 +147,14 @@ Reports are matched using the ``report_id`` column returned by
 ``Project.summarize().frame()`` and copied with their keys. Existing IDs are skipped;
 contents and metadata are not compared. Reports without a ``report_id`` are ignored.
 Set ``dry_run=True`` to return the transfer plan without loading or storing reports.
+
+Synchronization also carries the journal. Experiment rows that exist on one side
+are inserted on the other. For a row present on both sides, the more advanced
+status wins (``history`` and ``abandoned``, then ``running``, then ``backlog``,
+then ``aside`` and ``discarded``), and the latest ``updated_at`` breaks the tie.
+The objective, the context, and the modelling decisions take the latest write.
+The MLflow backend does not store the journal, so synchronization skips it when
+either side runs in MLflow mode.
 
 The returned :class:`pandas.DataFrame` is indexed by ``report_id``. Its ``direction``
 column is ``"outbound"`` from the caller to the other project, ``"inbound"`` from the

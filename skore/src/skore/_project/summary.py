@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from pandas import Categorical, DataFrame, Timestamp, isna, to_datetime
 from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype
 
+from skore._project.journal import render_journal, render_journal_html
 from skore._utils.repr import ReprHTMLMixin
 from skore._utils.repr.html_repr import render_template
 
@@ -33,6 +34,19 @@ _COLUMN_ORDER = (
     "report_type",
 )
 _HIDDEN_COLUMNS = ("learner", "dataset", "report_type")
+# Columns shown in the markdown report table, in order. Metric columns follow.
+_MARKDOWN_METADATA = ("key", "date", "learner", "dataset", "report_type")
+# Stored metadata that carries no user-facing signal in the report table.
+_INTERNAL_METADATA = frozenset(
+    {
+        "skore-version",
+        "creation-date",
+        "git_commit",
+        "name",
+        "local_path",
+        "default_score",
+    }
+)
 
 _COLUMN_LABELS = {
     "id": "ID",
@@ -271,9 +285,66 @@ class Summary(ReprHTMLMixin):
             )
         return cell
 
+    @staticmethod
+    def _markdown_cell(value: Any) -> str:
+        """Escape one summary frame value for a markdown table cell."""
+        if isna(value):
+            return ""
+        text = f"{value:.3g}" if isinstance(value, float) else str(value)
+        return text.replace("|", "\\|").replace("\n", "<br>")
+
+    @staticmethod
+    def _markdown_columns(frame: DataFrame) -> list[str]:
+        """Order the user-facing columns of a summary frame for markdown."""
+        columns = [column for column in _MARKDOWN_METADATA if column in frame.columns]
+        dtypes = frame.dtypes
+        columns.extend(
+            column
+            for column in frame.columns
+            if column not in _METADATA_COLUMNS
+            and column not in _INTERNAL_METADATA
+            and not column.endswith("_std")
+            and is_numeric_dtype(dtypes[column])
+        )
+        return columns
+
+    @staticmethod
+    def _frame_to_markdown(frame: DataFrame) -> str:
+        """Render a summary frame as a markdown table."""
+        columns = list(frame.columns)
+        lines = ["| " + " | ".join(columns) + " |"]
+        lines.append("|" + "|".join(["---"] * len(columns)) + "|")
+        for row in frame.itertuples(index=False):
+            cells = [Summary._markdown_cell(value) for value in row]
+            lines.append("| " + " | ".join(cells) + " |")
+        return "\n".join(lines)
+
+    def to_markdown(self) -> str:
+        """Return the journal and the report summary as a markdown document.
+
+        The journal sections (Status, Project context, Modelling decisions,
+        History, Backlog, and Ideas) come first, followed by the report table.
+        A project without a journal backend renders only the report table.
+        """
+        sections: list[str] = []
+        if self.project is not None:
+            journal_markdown = render_journal(self.project)
+            if journal_markdown:
+                sections.append(journal_markdown)
+        frame = self.frame()
+        if not frame.empty:
+            sections.append("# Reports")
+            sections.append(
+                self._frame_to_markdown(frame[self._markdown_columns(frame)])
+            )
+        return "\n\n".join(sections)
+
     def _html_repr(self) -> str:
         """Show the HTML representation of the summary as a table."""
         container_id = f"skore-summary-{uuid.uuid4().hex[:8]}"
+        journal_html = (
+            render_journal_html(self.project) if self.project is not None else ""
+        )
 
         if self._summary.empty:
             return render_template(
@@ -285,6 +356,7 @@ class Summary(ReprHTMLMixin):
                     "rows": [],
                     "filters": [],
                     "has_rows": False,
+                    "journal_html": journal_html,
                 },
             )
 
@@ -345,5 +417,6 @@ class Summary(ReprHTMLMixin):
                 "rows": rows,
                 "filters": filters,
                 "has_rows": bool(rows),
+                "journal_html": journal_html,
             },
         )

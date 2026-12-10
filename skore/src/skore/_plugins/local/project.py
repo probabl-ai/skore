@@ -21,6 +21,7 @@ from skore._exceptions import JournalConflictError
 from skore._project.experiments import (
     ExperimentRecord,
     OnSameStatus,
+    is_advancement,
     is_transition_allowed,
 )
 from skore._project.git import git_repo_root
@@ -595,12 +596,7 @@ class Project:
                     f"{record['check_code']!r}."
                 )
             written = cast(ExperimentRecord, {**record, "version": 1})
-            _atomic_write(
-                self.path
-                / "experiments"
-                / f"{written['id']}__{_check_name(written['name'])}.json",
-                json.dumps(written, indent=2),
-            )
+            self._write_experiment_file(written)
             return written
 
     def update_experiment(
@@ -655,13 +651,50 @@ class Project:
                     "updated_at": datetime.now(UTC).isoformat(),
                 },
             )
-            _atomic_write(
-                self.path
-                / "experiments"
-                / f"{written['id']}__{_check_name(written['name'])}.json",
-                json.dumps(written, indent=2),
-            )
+            self._write_experiment_file(written)
             return written
+
+    def _put_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Install a whole record when ``version`` is current.
+
+        Private and used by synchronization only, to store the winning record
+        when the two sides disagree. The step-by-step lifecycle does not apply,
+        but a record can be reconciled toward a more advanced status, never
+        regressed.
+        """
+        with FileLock(self.path / ".experiments.lock"):
+            stored = self.get_experiment(record["id"])
+            if stored is None:
+                raise KeyError(record["id"])
+            if stored["version"] != record["version"]:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} changed since it was read."
+                )
+            if not is_advancement(stored["status"], record["status"]):
+                raise ValueError(
+                    f"Cannot regress experiment {record['name']!r} from "
+                    f"{stored['status']!r} to {record['status']!r}."
+                )
+            written = cast(
+                ExperimentRecord,
+                {
+                    **record,
+                    "version": stored["version"] + 1,
+                    "created_at": stored["created_at"],
+                    "updated_at": datetime.now(UTC).isoformat(),
+                },
+            )
+            self._write_experiment_file(written)
+            return written
+
+    def _write_experiment_file(self, written: ExperimentRecord) -> None:
+        """Persist one experiment record atomically under its id and name."""
+        _atomic_write(
+            self.path
+            / "experiments"
+            / f"{written['id']}__{_check_name(written['name'])}.json",
+            json.dumps(written, indent=2),
+        )
 
     @staticmethod
     def _read_experiment_file(path: Path) -> ExperimentRecord:

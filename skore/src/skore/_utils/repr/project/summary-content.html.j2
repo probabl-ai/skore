@@ -1,5 +1,8 @@
 <div class="container summary-container" data-view="table">
     <header class="title">{{ report_title | e }}</header>
+    {% if journal_html %}
+    <div class="summary-journal">{{ journal_html | safe }}</div>
+    {% endif %}
     {% if not has_rows %}
     <p class="summary-empty">No report found in the project. Use the <code>put</code> method to add reports.</p>
     {% else %}
