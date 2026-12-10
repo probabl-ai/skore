@@ -411,6 +411,10 @@ class Project:
         """Replace an experiment record when ``version`` is current."""
         raise NotImplementedError("The MLflow backend does not store experiments.")
 
+    def _put_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Install a whole experiment record."""
+        raise NotImplementedError("The MLflow backend does not store experiments.")
+
     def journal(self) -> JournalRecord:
         """Return the objective, context, and modelling decisions."""
         raise NotImplementedError("The MLflow backend does not store the journal.")

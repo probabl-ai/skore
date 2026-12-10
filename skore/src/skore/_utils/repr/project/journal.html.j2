@@ -1,0 +1,85 @@
+{% if status %}
+<h2>Status</h2>
+<ul>
+  {% for field, value in status %}
+  <li>{{ field }}: {{ value }}</li>
+  {% endfor %}
+</ul>
+{% endif %}
+
+{% if context %}
+<h2>Project context</h2>
+<p>{{ context }}</p>
+{% endif %}
+
+{% if modelling_decisions %}
+<h2>Modelling decisions</h2>
+<table>
+  <thead>
+    <tr><th>Decision</th><th>Value</th></tr>
+  </thead>
+  <tbody>
+    {% for field, value in modelling_decisions %}
+    <tr><td>{{ field }}</td><td>{{ value }}</td></tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if history %}
+<h2>History</h2>
+<table>
+  <thead>
+    <tr><th>Name</th><th>Intent</th><th>Status</th><th>Headline result</th><th>Report</th><th>Notes</th></tr>
+  </thead>
+  <tbody>
+    {% for row in history %}
+    <tr>
+      <td>{{ row.name }}</td>
+      <td>{{ row.intent }}</td>
+      <td>{{ row.status }}</td>
+      <td>{{ row.headline }}</td>
+      <td>{{ row.report }}</td>
+      <td>{{ row.notes }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if backlog %}
+<h2>Backlog</h2>
+<table>
+  <thead>
+    <tr><th>Item</th><th>Status</th><th>Source</th></tr>
+  </thead>
+  <tbody>
+    {% for row in backlog %}
+    <tr>
+      <td>{{ row.question }}</td>
+      <td>{{ row.status }}</td>
+      <td>{{ row.source }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+
+{% if ideas %}
+<h2>Ideas</h2>
+<table>
+  <thead>
+    <tr><th>Question</th><th>Status</th><th>Experiment</th><th>Source</th></tr>
+  </thead>
+  <tbody>
+    {% for row in ideas %}
+    <tr>
+      <td>{{ row.question }}</td>
+      <td>{{ row.status }}</td>
+      <td>{{ row.experiment }}</td>
+      <td>{{ row.source }}</td>
+    </tr>
+    {% endfor %}
+  </tbody>
+</table>
+{% endif %}

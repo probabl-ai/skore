@@ -12,6 +12,7 @@ from sklearn.linear_model import LinearRegression, Ridge
 
 from skore import EstimatorReport, Project, evaluate
 from skore._project.sync import synchronize
+from skore.agent import create_experiment
 
 
 class FakeSummary:
@@ -73,6 +74,148 @@ def report(report_id):
 
 def report_ids(project):
     return {row["report_id"] for row in project.records}
+
+
+def test_sync_copies_journal_records(tmp_path):
+    """A one-way sync carries the journal records to the destination."""
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    source.set_objective("Predict prices.", 0)
+    source.set_context("The business context.", 0)
+    source.set_modelling_decisions({"metric": "rmse"}, 0)
+
+    source.sync(destination)
+
+    assert destination.journal()["objective"]["text"] == "Predict prices."
+    assert destination.journal()["context"]["text"] == "The business context."
+    assert destination.journal()["modelling_decisions"]["values"] == {"metric": "rmse"}
+
+
+def test_sync_journal_latest_write_wins(tmp_path):
+    """A newer record on either side wins when syncing bidirectionally."""
+    left = Project(name="sync-project", mode="local", workspace=tmp_path / "left")
+    right = Project(name="sync-project", mode="local", workspace=tmp_path / "right")
+    left.set_objective("Newer objective.", 0)
+    right.set_context("Newer context.", 0)
+
+    left.sync(right, bidirectional=True)
+
+    assert right.journal()["objective"]["text"] == "Newer objective."
+    assert left.journal()["context"]["text"] == "Newer context."
+
+
+def test_sync_copies_experiments_and_inserts_missing(tmp_path):
+    """Rows missing on the destination are inserted, preserving their state."""
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    create_experiment(source, "target-encoding", "Does it help?", status="backlog")
+    create_experiment(source, "aside-idea", "An aside idea?", status="aside")
+
+    source.sync(destination)
+
+    records = {r["name"]: r["status"] for r in destination._experiment_records()}
+    assert records == {"target-encoding": "backlog", "aside-idea": "aside"}
+
+
+def test_sync_experiment_advanced_status_wins(tmp_path):
+    """A more advanced status on the source wins over the destination's."""
+    X, y = make_regression(random_state=42, coef=False)
+    X, y = X[:200], y[:200]
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    experiment = create_experiment(
+        source, "baseline", "Fit a baseline?", status="backlog"
+    )
+    source.sync(destination)
+    experiment.run(LinearRegression(), X, y, splitter=0.5)
+
+    source.sync(destination)
+
+    stored = destination._experiment_record(experiment.id)
+    assert stored["status"] == "history"
+
+
+def test_sync_experiment_equal_status_latest_wins(tmp_path):
+    """With equal statuses, the latest updated_at wins."""
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    experiment = create_experiment(source, "exp", "A question?", status="backlog")
+    source.sync(destination)
+
+    # Advance the source row to running so it is more recent at the same point.
+    source._experiment_record(experiment.id)
+    source._update_experiment(
+        {**source._experiment_record(experiment.id), "status": "running"}
+    )
+    source.sync(destination)
+
+    stored = destination._experiment_record(experiment.id)
+    assert stored["status"] == "running"
+
+
+def test_sync_is_stable_after_convergence(tmp_path):
+    """Repeated syncs do not keep bumping versions once content converges."""
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    experiment = create_experiment(source, "exp", "A question?", status="backlog")
+    source.sync(destination)
+    source._update_experiment(
+        {**source._experiment_record(experiment.id), "status": "running"}
+    )
+    source.sync(destination)
+    version_after_first_merge = destination._experiment_record(experiment.id)["version"]
+
+    source.sync(destination)
+
+    merged = destination._experiment_record(experiment.id)["version"]
+    assert merged == version_after_first_merge
+
+
+def test_put_experiment_rejects_a_regression(tmp_path):
+    """Sync's write refuses to move a record to a less advanced status."""
+    project = Project(name="sync-project", mode="local", workspace=tmp_path)
+    experiment = create_experiment(project, "exp", "A question?", status="backlog")
+
+    # Advancement (backlog -> history) is allowed by the reconcile write.
+    project._put_experiment(
+        {**project._experiment_record(experiment.id), "status": "history"}
+    )
+    assert project._experiment_record(experiment.id)["status"] == "history"
+
+    # Regression (history -> backlog) is rejected.
+    record = project._experiment_record(experiment.id)
+    with pytest.raises(ValueError):
+        project._put_experiment({**record, "status": "backlog"})
+
+
+def test_sync_never_regresses_a_status(tmp_path):
+    """The more advanced status wins; a less advanced one cannot overwrite it."""
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    experiment = create_experiment(source, "exp", "A question?", status="backlog")
+    source.sync(destination)
+
+    # Advance the destination row to history; the source stays at backlog.
+    destination._put_experiment(
+        {**destination._experiment_record(experiment.id), "status": "history"}
+    )
+
+    source.sync(destination)
+
+    stored = destination._experiment_record(experiment.id)
+    assert stored["status"] == "history"
 
 
 @pytest.mark.parametrize(

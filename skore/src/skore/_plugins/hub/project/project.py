@@ -609,6 +609,36 @@ class Project:
             raise
         return cast(ExperimentRecord, response.json())
 
+    def _put_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Install a whole record, mirroring the local backend for sync.
+
+        The hub rejects a transition that is never allowed on its side, so a
+        real hub roundtrip that jumps across lifecycle states is not supported
+        until the hub endpoint grows an any-status write for sync.
+        """
+        body = {
+            "version": record["version"],
+            "status": record["status"],
+            "notes": record["notes"],
+            "abandon_reason": record["abandon_reason"],
+        }
+        try:
+            response = self._request(
+                "PUT", f"experiments/{record['id']}", content=dumps(body)
+            )
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} changed since it was read."
+                ) from None
+            if exc.response.status_code == codes.UNPROCESSABLE_ENTITY:
+                raise ValueError(
+                    f"Cannot move experiment {record['name']!r} to "
+                    f"{record['status']!r}."
+                ) from None
+            raise
+        return cast(ExperimentRecord, response.json())
+
     @staticmethod
     def _empty_journal() -> JournalRecord:
         """Return the journal of a project that has not stored one."""
