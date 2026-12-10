@@ -550,6 +550,12 @@ class PredictionErrorDisplay(DisplayMixin):
             y_true_sample = check_array(y_true, ensure_2d=False)
             y_pred_sample = check_array(y_pred, ensure_2d=False)
 
+        # In some cases estimators output a prediction with a different shape
+        # than y, e.g. predicting multiple quantiles. We cannot compute this
+        # display because we don't know how to interpret the prediction
+        # (scikit-learn has no API for predicting distributions in regression).
+        # We raise a custom error so it can easily be caught, for example to
+        # skip this display while uploading to the hub.
         if ml_task == "multioutput-regression":
             if y_true_sample.ndim != 2 or y_pred_sample.shape != y_true_sample.shape:
                 raise PredictionShapeMismatchError(
