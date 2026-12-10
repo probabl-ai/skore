@@ -76,7 +76,7 @@ sphinx-base = [
   "plotly>=6,<7", # plotly <6 conflicting with kaleido
   "pydata-sphinx-theme",
   "seaborn",
-  "skrub",
+  "skrub>=0.12",
   "sphinx-click",
   "sphinx-copybutton",
   "sphinx-design",
