@@ -25,7 +25,7 @@ class ProjectLoadError(Exception):
 
 
 class JournalConflictError(RuntimeError):
-    """A journal write was based on an outdated record."""
+    """The journal write is based on an outdated record."""
 
 
 class PredictionShapeMismatchError(ValueError):
