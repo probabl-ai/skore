@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 
-from httpx import Response
+from httpx import HTTPStatusError, Response
 from pytest import fixture, mark, raises
 
 from skore._exceptions import JournalConflictError
@@ -61,6 +61,20 @@ class TestJournal:
         assert stored["modelling_decisions"]["values"] == {}
 
     @mark.respx()
+    def test_journal_raises_on_server_error(self, journal, respx_mock):
+        respx_mock.get("projects/workspace/name/journal").mock(Response(500))
+
+        with raises(HTTPStatusError):
+            journal.journal()
+
+    @mark.respx()
+    def test_write_objective_raises_on_server_error(self, journal, respx_mock):
+        respx_mock.put("projects/workspace/name/journal/objective").mock(Response(500))
+
+        with raises(HTTPStatusError):
+            journal.write_objective("Predict prices.", version=0)
+
+    @mark.respx()
     def test_write_objective(self, journal, respx_mock):
         respx_mock.put("projects/workspace/name/journal/objective").mock(
             Response(200, json={"version": 1})
@@ -99,6 +113,13 @@ class TestJournal:
             journal.write_context("The business context.", version=0)
 
     @mark.respx()
+    def test_write_context_raises_on_server_error(self, journal, respx_mock):
+        respx_mock.put("projects/workspace/name/journal/context").mock(Response(500))
+
+        with raises(HTTPStatusError):
+            journal.write_context("The business context.", version=0)
+
+    @mark.respx()
     def test_write_modelling_decisions(self, journal, respx_mock):
         respx_mock.put("projects/workspace/name/journal/modelling-decisions").mock(
             Response(200, json={"version": 2})
@@ -117,6 +138,17 @@ class TestJournal:
         )
 
         with raises(JournalConflictError, match="modelling decisions changed"):
+            journal.write_modelling_decisions({"metric": "r2"}, version=0)
+
+    @mark.respx()
+    def test_write_modelling_decisions_raises_on_server_error(
+        self, journal, respx_mock
+    ):
+        respx_mock.put("projects/workspace/name/journal/modelling-decisions").mock(
+            Response(500)
+        )
+
+        with raises(HTTPStatusError):
             journal.write_modelling_decisions({"metric": "r2"}, version=0)
 
 
@@ -153,6 +185,15 @@ class TestExperiments:
         assert journal.get_experiment("0195b46a-8e50-7e39-8bb6-2f4510ba7b0a") is None
 
     @mark.respx()
+    def test_get_experiment_raises_on_server_error(self, journal, respx_mock):
+        respx_mock.get(
+            "projects/workspace/name/experiments/0195b46a-8e50-7e39-8bb6-2f4510ba7b0a"
+        ).mock(Response(500))
+
+        with raises(HTTPStatusError):
+            journal.get_experiment("0195b46a-8e50-7e39-8bb6-2f4510ba7b0a")
+
+    @mark.respx()
     def test_create_experiment(self, journal, respx_mock):
         row = _record()
         respx_mock.post("projects/workspace/name/experiments").mock(
@@ -169,6 +210,14 @@ class TestExperiments:
         respx_mock.post("projects/workspace/name/experiments").mock(Response(409))
 
         with raises(JournalConflictError, match="already exists"):
+            journal.create_experiment(row)
+
+    @mark.respx()
+    def test_create_experiment_raises_on_server_error(self, journal, respx_mock):
+        row = _record()
+        respx_mock.post("projects/workspace/name/experiments").mock(Response(500))
+
+        with raises(HTTPStatusError):
             journal.create_experiment(row)
 
     @mark.respx()
@@ -216,6 +265,18 @@ class TestExperiments:
             journal.update_experiment({**row, "status": "discarded"})
 
     @mark.respx()
+    def test_update_experiment_raises_on_server_error(self, journal, respx_mock):
+        row = _record(status="running", version=2)
+        id = row["id"]
+        respx_mock.get(f"projects/workspace/name/experiments/{id}").mock(
+            Response(200, json=row)
+        )
+        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(Response(500))
+
+        with raises(HTTPStatusError):
+            journal.update_experiment({**row, "status": "backlog"})
+
+    @mark.respx()
     def test_update_experiment_missing_record(self, journal, respx_mock):
         id = "0195b46a-8e50-7e39-8bb6-2f4510ba7b0a"
         respx_mock.get(f"projects/workspace/name/experiments/{id}").mock(Response(404))
@@ -235,6 +296,21 @@ class TestExperiments:
             {**row, "status": "discarded"}, on_same_status="noop"
         )
         assert stored["version"] == 2
+
+    @mark.respx()
+    def test_update_experiment_same_status_writes(self, journal, respx_mock):
+        row = _record(status="aside", version=2)
+        id = row["id"]
+        updated = {**row, "version": 3}
+        respx_mock.get(f"projects/workspace/name/experiments/{id}").mock(
+            Response(200, json=row)
+        )
+        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(
+            Response(200, json=updated)
+        )
+
+        stored = journal.update_experiment({**row, "status": "aside"})
+        assert stored["version"] == 3
 
     @mark.respx()
     def test_update_experiment_same_status_conflicts(self, journal, respx_mock):
