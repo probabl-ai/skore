@@ -1,7 +1,18 @@
 {# Issues / Tips / Passed / Not Applicable / Skipped / Ignored tabset. Expects: container_id, tabs. #}
 {% set report_tabs = [] %}
 {% for tab in tabs %}
-    {% set _ = report_tabs.append({"label": tab.label ~ " (" ~ tab.rows|length ~ ")", "help_variant": "text", "help_text": tab.help_text}) %}
+    {% set icon_template = none %}
+    {% if tab.section in ["issue", "tip", "passed"] %}
+        {% set icon_template = "display/icons/" ~ tab.section ~ ".svg" %}
+    {% endif %}
+    {% set _ = report_tabs.append({
+        "label": tab.label ~ " (" ~ tab.rows|length ~ ")",
+        "section": tab.section,
+        "count": tab.rows|length,
+        "icon_template": icon_template,
+        "help_variant": "text",
+        "help_text": tab.help_text
+    }) %}
 {% endfor %}
 <div class="report-tabset">
     {% include "common/report_tabset_chrome.html.j2" %}

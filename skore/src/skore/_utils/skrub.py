@@ -27,9 +27,13 @@ SKRUB_AT_LEAST_0_12 = parse_version(skrub.__version__).release >= (0, 12)
 if SKRUB_AT_LEAST_0_12:
     SKRUB_X_KEY = "skrub.X"
     SKRUB_Y_KEY = "skrub.y"
+    SKRUB_PREDICTIONS_KEY = "skrub.predictions"
+    SKRUB_IGNORE_EXTRA_KEYS = "skrub.ignore_extra_keys"
 else:
     SKRUB_X_KEY = "_skrub_X"
     SKRUB_Y_KEY = "_skrub_y"
+    SKRUB_PREDICTIONS_KEY = "_skrub_predictions"
+    SKRUB_IGNORE_EXTRA_KEYS = "_skrub_ignore_extra_keys"
 
 
 def eval_X_y(data_op: DataOp, env: dict) -> dict:
@@ -143,6 +147,7 @@ def get_predictor_and_input(
     truncated = learner.truncated_after(
         lambda node, target=predictor_input_node: node is target
     )
+    env = env | {SKRUB_IGNORE_EXTRA_KEYS: True}
     input_value = truncated.transform(env)
     applied = impl.estimator_
     if isinstance(applied, Pipeline) and len(applied) > 1:
