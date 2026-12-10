@@ -24,10 +24,12 @@ if TYPE_CHECKING:
 if parse_version(skrub.__version__).release >= (0, 12):
     SKRUB_X_KEY = "skrub.X"
     SKRUB_Y_KEY = "skrub.y"
+    SKRUB_PREDICTIONS_KEY = "skrub.predictions"
     SKRUB_IGNORE_EXTRA_KEYS = "skrub.ignore_extra_keys"
 else:
     SKRUB_X_KEY = "_skrub_X"
     SKRUB_Y_KEY = "_skrub_y"
+    SKRUB_PREDICTIONS_KEY = "_skrub_predictions"
     SKRUB_IGNORE_EXTRA_KEYS = "_skrub_ignore_extra_keys"
 
 
