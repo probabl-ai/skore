@@ -490,10 +490,16 @@ class Project:
         method: str,
         endpoint: str,
         *,
-        content: bytes | None = None,
+        content: Any = None,
     ) -> Response:
         """Send one request to the hub for this project and return the response."""
-        headers = {"Content-Type": "application/json"} if content is not None else None
+        if content is None:
+            body = None
+            headers = None
+        else:
+            body = dumps(content)
+            headers = {"Content-Type": "application/json"}
+
         with HUBClient() as hub_client:
             return hub_client.request(
                 method=method,
@@ -501,7 +507,7 @@ class Project:
                 workspace=self.workspace,
                 project=self.name,
                 endpoint=endpoint,
-                content=content,
+                content=body,
                 headers=headers,
             )
 
@@ -541,7 +547,7 @@ class Project:
         """
         body = {key: value for key, value in record.items() if key != "version"}
         try:
-            response = self._request("POST", "experiments", content=dumps(body))
+            response = self._request("POST", "experiments", content=body)
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
                 raise JournalConflictError(
@@ -589,9 +595,7 @@ class Project:
             "abandon_reason": record["abandon_reason"],
         }
         try:
-            response = self._request(
-                "PUT", f"experiments/{record['id']}", content=dumps(body)
-            )
+            response = self._request("PUT", f"experiments/{record['id']}", content=body)
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
                 raise JournalConflictError(
@@ -658,7 +662,7 @@ class Project:
             response = self._request(
                 "PUT",
                 "journal/objective",
-                content=dumps({"text": text, "version": version}),
+                content={"text": text, "version": version},
             )
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
@@ -692,7 +696,7 @@ class Project:
             response = self._request(
                 "PUT",
                 "journal/context",
-                content=dumps({"text": text, "version": version}),
+                content={"text": text, "version": version},
             )
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
@@ -728,7 +732,7 @@ class Project:
             response = self._request(
                 "PUT",
                 "journal/modelling-decisions",
-                content=dumps({"values": values, "version": version}),
+                content={"values": values, "version": version},
             )
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
