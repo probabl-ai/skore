@@ -5,25 +5,28 @@ from __future__ import annotations
 import re
 import warnings
 from collections.abc import Callable
+from datetime import UTC, datetime
 from functools import wraps
 from re import sub as substitute
 from tempfile import TemporaryFile
-from typing import TYPE_CHECKING, Any, ParamSpec, TypedDict, TypeVar
+from typing import TYPE_CHECKING, Any, ParamSpec, TypedDict, TypeVar, cast
 from unicodedata import normalize
 
-from httpx import HTTPStatusError, codes
+from httpx import HTTPStatusError, Response, codes
 from joblib import load as joblib_load
 from rich.progress import Progress, SpinnerColumn, TextColumn, TimeElapsedColumn
 
 from skore import THREADABLE, CrossValidationReport, EstimatorReport, console
+from skore._exceptions import JournalConflictError
 from skore._plugins import switch_plt_backend
 from skore._plugins.hub.authentication.host import ensure_host_is_valid
 from skore._plugins.hub.client.client import Client, HUBClient
 from skore._plugins.hub.exception import ForbiddenException, NotFoundException
 from skore._plugins.hub.json import dumps
+from skore._project.experiments import ExperimentRecord
 
 if TYPE_CHECKING:
-    from skore._project.experiments import ExperimentRecord, OnSameStatus
+    from skore._project.experiments import OnSameStatus
     from skore._project.types import (
         JournalRecord,
         ModellingDecisionsRecord,
@@ -482,45 +485,295 @@ class Project:
     def __repr__(self) -> str:  # noqa: D105
         return f"Project(name='{self.name}', mode='hub', workspace='{self.workspace}')"
 
+    def _request(
+        self,
+        method: str,
+        endpoint: str,
+        *,
+        content: Any = None,
+    ) -> Response:
+        """Send one request to the hub for this project and return the response."""
+        if content is None:
+            body = None
+            headers = None
+        else:
+            body = dumps(content)
+            headers = {"Content-Type": "application/json"}
+
+        with HUBClient() as hub_client:
+            return hub_client.request(
+                method=method,
+                host=self.host,
+                workspace=self.workspace,
+                project=self.name,
+                endpoint=endpoint,
+                content=body,
+                headers=headers,
+            )
+
     def experiments(self) -> list[ExperimentRecord]:
-        """List the experiments stored in this project."""
-        raise NotImplementedError("The hub backend does not store experiments.")
+        """List the experiments stored in this project.
+
+        Returns
+        -------
+        experiments : list of ExperimentRecord
+            The stored records, ordered by creation time.
+        """
+        response = self._request("GET", "experiments")
+        return cast(list[ExperimentRecord], response.json())
 
     def get_experiment(self, id: str) -> ExperimentRecord | None:
         """Return the experiment record stored for ``id``, or ``None`` when absent."""
-        raise NotImplementedError("The hub backend does not store experiments.")
+        try:
+            response = self._request("GET", f"experiments/{id}")
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.NOT_FOUND:
+                return None
+            raise
+        return cast(ExperimentRecord, response.json())
 
     def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
-        """Store a new experiment record."""
-        raise NotImplementedError("The hub backend does not store experiments.")
+        """Store one new experiment record.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+            The record to store. The hub assigns the version.
+
+        Returns
+        -------
+        record : ExperimentRecord
+            The stored record.
+        """
+        body = {key: value for key, value in record.items() if key != "version"}
+        try:
+            response = self._request("POST", "experiments", content=body)
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} already exists."
+                ) from None
+            raise
+        return cast(ExperimentRecord, response.json())
 
     def update_experiment(
         self,
         record: ExperimentRecord,
-        version: int,
         *,
         on_same_status: OnSameStatus = "write",
     ) -> ExperimentRecord:
-        """Replace an experiment record when ``version`` is current."""
-        raise NotImplementedError("The hub backend does not store experiments.")
+        """Replace one experiment record when ``version`` is still current.
+
+        Parameters
+        ----------
+        record : ExperimentRecord
+            The record to store.
+        on_same_status : {"noop", "conflict", "write"}, default="write"
+            What to do when the stored status is already ``record["status"]``.
+            ``"noop"`` returns the stored record, ``"conflict"`` rejects the
+            write, and ``"write"`` stores ``record`` after the version check.
+
+        Returns
+        -------
+        record : ExperimentRecord
+            The stored record.
+        """
+        stored = self.get_experiment(record["id"])
+        if stored is None:
+            raise KeyError(record["id"])
+        if stored["status"] == record["status"]:
+            if on_same_status == "noop":
+                return stored
+            if on_same_status == "conflict":
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} is already {stored['status']}."
+                )
+        body = {
+            "version": record["version"],
+            "status": record["status"],
+            "notes": record["notes"],
+            "abandon_reason": record["abandon_reason"],
+        }
+        try:
+            response = self._request("PUT", f"experiments/{record['id']}", content=body)
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} changed since it was read."
+                ) from None
+            if exc.response.status_code == codes.UNPROCESSABLE_ENTITY:
+                raise ValueError(
+                    f"Cannot move experiment {record['name']!r} to "
+                    f"{record['status']!r}."
+                ) from None
+            raise
+        return cast(ExperimentRecord, response.json())
+
+    def _put_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
+        """Install a whole record, mirroring the local backend for sync.
+
+        The hub rejects a transition that is never allowed on its side, so a
+        real hub roundtrip that jumps across lifecycle states is not supported
+        until the hub endpoint grows an any-status write for sync.
+        """
+        body = {
+            "version": record["version"],
+            "status": record["status"],
+            "notes": record["notes"],
+            "abandon_reason": record["abandon_reason"],
+        }
+        try:
+            response = self._request("PUT", f"experiments/{record['id']}", content=body)
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    f"Experiment {record['name']!r} changed since it was read."
+                ) from None
+            if exc.response.status_code == codes.UNPROCESSABLE_ENTITY:
+                raise ValueError(
+                    f"Cannot move experiment {record['name']!r} to "
+                    f"{record['status']!r}."
+                ) from None
+            raise
+        return cast(ExperimentRecord, response.json())
+
+    @staticmethod
+    def _empty_journal() -> JournalRecord:
+        """Return the journal of a project that has not stored one."""
+        return {
+            "objective": {"text": "", "version": 0, "updated_at": None},
+            "context": {"text": "", "version": 0, "updated_at": None},
+            "modelling_decisions": {
+                "values": {},
+                "version": 0,
+                "updated_at": None,
+            },
+        }
 
     def journal(self) -> JournalRecord:
-        """Return the objective, context, and modelling decisions."""
-        raise NotImplementedError("The hub backend does not store the journal.")
+        """Return the objective, context, and modelling decisions.
+
+        Returns
+        -------
+        journal : JournalRecord
+            The stored records, each with its ``version`` and ``updated_at``.
+        """
+        try:
+            response = self._request("GET", "journal")
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.NOT_FOUND:
+                return self._empty_journal()
+            raise
+        payload = response.json()
+        return {
+            "objective": payload["objective"],
+            "context": payload["context"],
+            "modelling_decisions": payload["modelling_decisions"],
+        }
 
     def write_objective(self, text: str, version: int) -> ProjectTextRecord:
-        """Store the objective when ``version`` is still current."""
-        raise NotImplementedError("The hub backend does not store the journal.")
+        """Store the objective when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The objective to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored objective.
+        """
+        try:
+            response = self._request(
+                "PUT",
+                "journal/objective",
+                content={"text": text, "version": version},
+            )
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    "The objective changed since it was read."
+                ) from None
+            raise
+        payload = response.json()
+        return {
+            "text": text,
+            "version": payload["version"],
+            "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
+        }
 
     def write_context(self, text: str, version: int) -> ProjectTextRecord:
-        """Store the context when ``version`` is still current."""
-        raise NotImplementedError("The hub backend does not store the journal.")
+        """Store the context when ``version`` is still current.
+
+        Parameters
+        ----------
+        text : str
+            The context to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ProjectTextRecord
+            The stored context.
+        """
+        try:
+            response = self._request(
+                "PUT",
+                "journal/context",
+                content={"text": text, "version": version},
+            )
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    "The context changed since it was read."
+                ) from None
+            raise
+        payload = response.json()
+        return {
+            "text": text,
+            "version": payload["version"],
+            "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
+        }
 
     def write_modelling_decisions(
         self, values: dict[str, str | None], version: int
     ) -> ModellingDecisionsRecord:
-        """Store modelling decisions when ``version`` is still current."""
-        raise NotImplementedError("The hub backend does not store the journal.")
+        """Store modelling decisions when ``version`` is still current.
+
+        Parameters
+        ----------
+        values : dict[str, str or None]
+            The decisions map to store.
+        version : int
+            The version this write is based on.
+
+        Returns
+        -------
+        record : ModellingDecisionsRecord
+            The stored decisions.
+        """
+        try:
+            response = self._request(
+                "PUT",
+                "journal/modelling-decisions",
+                content={"values": values, "version": version},
+            )
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    "The modelling decisions changed since they were read."
+                ) from None
+            raise
+        payload = response.json()
+        return {
+            "values": values,
+            "version": payload["version"],
+            "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
+        }
 
     @staticmethod
     @ensure_host_is_valid

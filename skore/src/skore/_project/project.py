@@ -404,6 +404,16 @@ class Project:
         )
         return Experiment(self, **normalize_record(stored))
 
+    def _put_experiment(self, record: ExperimentRecord) -> Experiment:
+        """Install a whole experiment record, used by synchronization.
+
+        The record is normalized and stored on the backend without the
+        step-by-step lifecycle check, so sync can reconcile a row toward the
+        winning status. A fresh handle on the stored record is returned.
+        """
+        stored = self.__project._put_experiment(normalize_record(record))
+        return Experiment(self, **normalize_record(stored))
+
     def put(self, key: str, report: EstimatorReport | CrossValidationReport):
         """
         Put a key-report pair to the project.
