@@ -121,6 +121,40 @@ def test_sync_copies_experiments_and_inserts_missing(tmp_path):
     assert records == {"target-encoding": "backlog", "aside-idea": "aside"}
 
 
+def test_sync_experiments_bidirectionally_inserts_missing(tmp_path):
+    """A bidirectional sync copies rows that only exist on one side."""
+    left = Project(name="sync-project", mode="local", workspace=tmp_path / "left")
+    right = Project(name="sync-project", mode="local", workspace=tmp_path / "right")
+    create_experiment(left, "left-only", "From the left?", status="backlog")
+    create_experiment(right, "right-only", "From the right?", status="backlog")
+
+    left.sync(right, bidirectional=True)
+
+    assert (
+        {r["name"] for r in left._experiment_records()}
+        == {r["name"] for r in right._experiment_records()}
+        == {
+            "left-only",
+            "right-only",
+        }
+    )
+
+
+def test_write_experiment_creates_a_missing_row(tmp_path):
+    """The reconcile write inserts a winner row that is not on the target."""
+    from skore._project.sync import _write_experiment
+
+    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
+    destination = Project(
+        name="sync-project", mode="local", workspace=tmp_path / "destination"
+    )
+    experiment = create_experiment(source, "exp", "A question?", status="backlog")
+
+    _write_experiment(destination, source._experiment_record(experiment.id))
+
+    assert destination._experiment_record(experiment.id)["name"] == "exp"
+
+
 def test_sync_experiment_advanced_status_wins(tmp_path):
     """A more advanced status on the source wins over the destination's."""
     X, y = make_regression(random_state=42, coef=False)

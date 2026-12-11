@@ -324,3 +324,46 @@ class TestExperiments:
             journal.update_experiment(
                 {**row, "status": "running"}, on_same_status="conflict"
             )
+
+    @mark.respx()
+    def test_put_experiment(self, journal, respx_mock):
+        row = _record(status="history", version=2)
+        stored = {**row, "version": 3}
+        id = row["id"]
+        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(
+            Response(200, json=stored)
+        )
+
+        result = journal._put_experiment(row)
+        assert result["version"] == 3
+
+    @mark.respx()
+    def test_put_experiment_conflicts(self, journal, respx_mock):
+        row = _record(status="history", version=2)
+        id = row["id"]
+        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(
+            Response(409, json={"current": row})
+        )
+
+        with raises(JournalConflictError, match="changed since it was read"):
+            journal._put_experiment(row)
+
+    @mark.respx()
+    def test_put_experiment_invalid_transition(self, journal, respx_mock):
+        row = _record(status="history", version=2)
+        id = row["id"]
+        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(
+            Response(422, json={"current": row})
+        )
+
+        with raises(ValueError, match="Cannot move experiment"):
+            journal._put_experiment(row)
+
+    @mark.respx()
+    def test_put_experiment_raises_on_server_error(self, journal, respx_mock):
+        row = _record(status="history", version=2)
+        id = row["id"]
+        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(Response(500))
+
+        with raises(HTTPStatusError):
+            journal._put_experiment(row)

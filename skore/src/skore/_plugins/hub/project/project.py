@@ -623,9 +623,7 @@ class Project:
             "abandon_reason": record["abandon_reason"],
         }
         try:
-            response = self._request(
-                "PUT", f"experiments/{record['id']}", content=dumps(body)
-            )
+            response = self._request("PUT", f"experiments/{record['id']}", content=body)
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
                 raise JournalConflictError(
