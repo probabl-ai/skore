@@ -82,7 +82,7 @@ executing==2.3.0
     # via stack-data
 fastapi==0.146.0
     # via mlflow-skinny
-filelock==4.2.4
+filelock==4.3.0
     # via
     #   skore (skore/pyproject.toml)
     #   python-discovery
@@ -251,7 +251,7 @@ numpy==2.4.6
     #   skrub
 numpy-typing-compat==20251206.2.4
     # via optype
-opentelemetry-api==1.45.1
+opentelemetry-api==1.45.2
     # via
     #   fastapi
     #   mlflow-skinny
