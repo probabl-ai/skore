@@ -180,7 +180,7 @@ class PermutationImportanceDisplay(DisplayMixin):
             if n_rows != _num_samples(y) and max_samples not in (1.0, n_rows):
                 raise ValueError(
                     f"The data at step {at_step!r} has {n_rows} rows but y has "
-                    f"{_num_samples(y)}: max_samples cannot be used to subsample "
+                    f"{_num_samples(y)} rows: max_samples cannot be used to subsample "
                     f"rows when they differ; got max_samples={max_samples!r}."
                 )
             estimator = estimator.with_sklearn_interface(
