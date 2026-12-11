@@ -69,3 +69,13 @@ def test_detect_outliers_modified_zscore_zero_mad_returns_no_outliers():
     scores = np.array([1.0, 1.0, 1.0, 1.0])
     outliers = detect_outliers_modified_zscore(scores)
     assert not outliers.any()
+
+
+def test_no_scalar_metrics(regression_data):
+    """SKD003 does not fail when only timing metrics are available."""
+    X, y = regression_data
+    report = evaluate(LinearRegression(), X, y, splitter=3)
+    for metric in set(report.metrics.available()) - {"fit_time", "predict_time"}:
+        report.metrics.remove(metric)
+
+    assert CheckMetricsConsistencyAcrossSplits().check_function(report) is None

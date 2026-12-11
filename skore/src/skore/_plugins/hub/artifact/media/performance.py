@@ -8,6 +8,7 @@ from functools import reduce
 from typing import ClassVar, Literal, cast
 
 from skore import Display
+from skore._exceptions import PredictionShapeMismatchError
 from skore._plugins.hub.artifact.media.media import Media, Report
 from skore._plugins.hub.json import dumps
 
@@ -25,8 +26,11 @@ class PerformanceDataFrame(Media[Report], ABC):  # noqa: D101
         except AttributeError:
             return None
 
-        display = function(data_source=self.data_source)
-        frame = display.frame(**(self.parameters or {}))  # type: ignore[arg-type]
+        try:
+            display = function(data_source=self.data_source)
+            frame = display.frame(**(self.parameters or {}))  # type: ignore[arg-type]
+        except PredictionShapeMismatchError:
+            return None
 
         return dumps(
             frame.astype(object).where(frame.notna(), "NaN").to_dict(orient="tight")
