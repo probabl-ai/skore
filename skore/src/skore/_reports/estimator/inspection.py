@@ -156,28 +156,31 @@ class _InspectionAccessor(_BaseAccessor[EstimatorReport], DirNamesMixin):
             - "train" : use the train set provided when creating the report.
 
         at_step : int or str or None, default=None
-            If the estimator is a :class:`~sklearn.pipeline.Pipeline`, at which step of
-            the pipeline the importance is computed. If `n`, then the features that
-            are evaluated are the ones *right before* the `n`-th step of the pipeline.
-            For instance,
+            The step in the pipeline for which columns are shuffled in order to
+            compute their importance. The exact meaning depends on the type of
+            estimator.
 
-            - If 0, compute the importance just before the start of the pipeline (i.e.
-              the importance of the raw input features).
-            - If -1, compute the importance just before the end of the pipeline (i.e.
-              the importance of the fully engineered features, just before the actual
-              prediction step).
+            - When the estimator is a scikit-learn
+              :class:`~sklearn.pipeline.Pipeline`, ``at_step`` is a step name
+              (string) or an index in the list ``pipeline.steps`` (int) whose
+              *input* has its columns shuffled. For example, ``0`` means that
+              the input of the pipeline itself (``X``) has its columns
+              shuffled. ``1`` means that the input of the second step (the
+              output of the first step) has its columns shuffled, etc. ``-1``
+              means that the input of the supervised estimator, i.e. the final
+              feature matrix after all preprocessing, has its columns shuffled.
 
-            If a string, will be searched among the pipeline's `named_steps`.
+              The default, ``at_step=None``, shuffles ``X`` (same as ``0``).
 
-            If None (the default), the importance is computed on the raw input
-            features (like 0).
+            - For a :class:`~skrub.SkrubLearner`, ``at_step`` is the name (string) or
+              ID (int) of a node in the :class:`~skrub.DataOp` whose *output* (the
+              result of evaluating it) has its columns shuffled.
 
-            Has no effect if the estimator is not a :class:`~sklearn.pipeline.Pipeline`
-            or a skrub learner.
+              The default, ``at_step=None``, shuffles the output of the node marked
+              with :meth:`.skb.mark_as_X() <skrub.DataOp.skb.mark_as_X>` (same as
+              ``"skrub.X"``).
 
-            For a skrub learner, this is the name or ID of the node of the
-            :class:`~skrub.DataOp` whose output is shuffled (see
-            :meth:`~skrub.SkrubLearner.truncated_after`).
+            - For other estimators, ``at_step`` is ignored.
 
         metric : str, callable, scorer, or list of such instances or dict of such \
                 instances, default=None
