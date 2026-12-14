@@ -9,8 +9,9 @@ from datetime import UTC, datetime
 from functools import wraps
 from re import sub as substitute
 from tempfile import TemporaryFile
-from typing import TYPE_CHECKING, Any, ParamSpec, TypedDict, TypeVar, cast
+from typing import TYPE_CHECKING, Any, Literal, ParamSpec, TypedDict, TypeVar, cast
 from unicodedata import normalize
+from uuid import UUID
 
 from httpx import HTTPStatusError, Response, codes
 from joblib import load as joblib_load
@@ -23,10 +24,9 @@ from skore._plugins.hub.authentication.host import ensure_host_is_valid
 from skore._plugins.hub.client.client import Client, HUBClient
 from skore._plugins.hub.exception import ForbiddenException, NotFoundException
 from skore._plugins.hub.json import dumps
-from skore._project.experiments import ExperimentRecord
 
 if TYPE_CHECKING:
-    from skore._project.experiments import OnSameStatus
+    from skore._project.experiments import ExperimentRecord, OnSameStatus
     from skore._project.types import (
         JournalRecord,
         ModellingDecisionsRecord,
@@ -520,17 +520,21 @@ class Project:
             The stored records, ordered by creation time.
         """
         response = self._request("GET", "experiments")
-        return cast(list[ExperimentRecord], response.json())
+        return cast("list[ExperimentRecord]", response.json())
 
     def get_experiment(self, id: str) -> ExperimentRecord | None:
         """Return the experiment record stored for ``id``, or ``None`` when absent."""
+        try:
+            UUID(id)
+        except ValueError:
+            return None
         try:
             response = self._request("GET", f"experiments/{id}")
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.NOT_FOUND:
                 return None
             raise
-        return cast(ExperimentRecord, response.json())
+        return cast("ExperimentRecord", response.json())
 
     def create_experiment(self, record: ExperimentRecord) -> ExperimentRecord:
         """Store one new experiment record.
@@ -550,11 +554,15 @@ class Project:
             response = self._request("POST", "experiments", content=body)
         except HTTPStatusError as exc:
             if exc.response.status_code == codes.CONFLICT:
+                try:
+                    message = exc.response.json().get("message")
+                except ValueError:
+                    message = None
                 raise JournalConflictError(
-                    f"Experiment {record['name']!r} already exists."
+                    message or f"Experiment {record['name']!r} already exists."
                 ) from None
             raise
-        return cast(ExperimentRecord, response.json())
+        return cast("ExperimentRecord", response.json())
 
     def update_experiment(
         self,
@@ -607,20 +615,7 @@ class Project:
                     f"{record['status']!r}."
                 ) from None
             raise
-        return cast(ExperimentRecord, response.json())
-
-    @staticmethod
-    def _empty_journal() -> JournalRecord:
-        """Return the journal of a project that has not stored one."""
-        return {
-            "objective": {"text": "", "version": 0, "updated_at": None},
-            "context": {"text": "", "version": 0, "updated_at": None},
-            "modelling_decisions": {
-                "values": {},
-                "version": 0,
-                "updated_at": None,
-            },
-        }
+        return cast("ExperimentRecord", response.json())
 
     def journal(self) -> JournalRecord:
         """Return the objective, context, and modelling decisions.
@@ -630,16 +625,18 @@ class Project:
         journal : JournalRecord
             The stored records, each with its ``version`` and ``updated_at``.
         """
-        try:
-            response = self._request("GET", "journal")
-        except HTTPStatusError as exc:
-            if exc.response.status_code == codes.NOT_FOUND:
-                return self._empty_journal()
-            raise
-        payload = response.json()
+        payload = self._request("GET", "journal").json()
         return {
-            "objective": payload["objective"],
-            "context": payload["context"],
+            "objective": {
+                "text": payload["objective"]["text"] or "",
+                "version": payload["objective"]["version"],
+                "updated_at": payload["objective"]["updated_at"],
+            },
+            "context": {
+                "text": payload["context"]["text"] or "",
+                "version": payload["context"]["version"],
+                "updated_at": payload["context"]["updated_at"],
+            },
             "modelling_decisions": payload["modelling_decisions"],
         }
 
@@ -658,24 +655,7 @@ class Project:
         record : ProjectTextRecord
             The stored objective.
         """
-        try:
-            response = self._request(
-                "PUT",
-                "journal/objective",
-                content={"text": text, "version": version},
-            )
-        except HTTPStatusError as exc:
-            if exc.response.status_code == codes.CONFLICT:
-                raise JournalConflictError(
-                    "The objective changed since it was read."
-                ) from None
-            raise
-        payload = response.json()
-        return {
-            "text": text,
-            "version": payload["version"],
-            "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
-        }
+        return self._write_text("objective", text, version)
 
     def write_context(self, text: str, version: int) -> ProjectTextRecord:
         """Store the context when ``version`` is still current.
@@ -692,24 +672,7 @@ class Project:
         record : ProjectTextRecord
             The stored context.
         """
-        try:
-            response = self._request(
-                "PUT",
-                "journal/context",
-                content={"text": text, "version": version},
-            )
-        except HTTPStatusError as exc:
-            if exc.response.status_code == codes.CONFLICT:
-                raise JournalConflictError(
-                    "The context changed since it was read."
-                ) from None
-            raise
-        payload = response.json()
-        return {
-            "text": text,
-            "version": payload["version"],
-            "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
-        }
+        return self._write_text("context", text, version)
 
     def write_modelling_decisions(
         self, values: dict[str, str | None], version: int
@@ -743,6 +706,29 @@ class Project:
         payload = response.json()
         return {
             "values": values,
+            "version": payload["version"],
+            "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
+        }
+
+    def _write_text(
+        self, key: Literal["objective", "context"], text: str, version: int
+    ) -> ProjectTextRecord:
+        """Store one text record when ``version`` is still current."""
+        try:
+            response = self._request(
+                "PUT",
+                f"journal/{key}",
+                content={"text": text, "version": version},
+            )
+        except HTTPStatusError as exc:
+            if exc.response.status_code == codes.CONFLICT:
+                raise JournalConflictError(
+                    f"The {key} changed since it was read."
+                ) from None
+            raise
+        payload = response.json()
+        return {
+            "text": text,
             "version": payload["version"],
             "updated_at": payload.get("updated_at") or datetime.now(UTC).isoformat(),
         }

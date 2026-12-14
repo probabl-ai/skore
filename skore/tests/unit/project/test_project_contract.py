@@ -243,9 +243,7 @@ class FakeHubJournal:
             return Response(404)
         if row["version"] != payload["version"]:
             return Response(409, json={"current": row})
-        if row["status"] != payload["status"] and not self._transition_allowed(
-            row["status"], payload["status"]
-        ):
+        if not self._transition_allowed(row["status"], payload["status"]):
             return Response(422, json={"current": row})
         row.update(
             {

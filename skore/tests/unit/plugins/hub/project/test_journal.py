@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from datetime import UTC, datetime
 
 from httpx import HTTPStatusError, Response
@@ -53,12 +54,32 @@ class TestJournal:
         assert stored["modelling_decisions"]["values"] == {}
 
     @mark.respx()
-    def test_journal_returns_empty_records_when_absent(self, journal, respx_mock):
-        respx_mock.get("projects/workspace/name/journal").mock(Response(404))
+    def test_journal_normalizes_none_text(self, journal, respx_mock):
+        respx_mock.get("projects/workspace/name/journal").mock(
+            Response(
+                200,
+                json={
+                    "objective": {"text": None, "version": 0, "updated_at": None},
+                    "context": {"text": None, "version": 0, "updated_at": None},
+                    "modelling_decisions": {
+                        "values": {},
+                        "version": 0,
+                        "updated_at": None,
+                    },
+                },
+            )
+        )
 
         stored = journal.journal()
-        assert stored["objective"]["version"] == 0
-        assert stored["modelling_decisions"]["values"] == {}
+        assert stored["objective"]["text"] == ""
+        assert stored["context"]["text"] == ""
+
+    @mark.respx()
+    def test_journal_raises_when_project_absent(self, journal, respx_mock):
+        respx_mock.get("projects/workspace/name/journal").mock(Response(404))
+
+        with raises(HTTPStatusError):
+            journal.journal()
 
     @mark.respx()
     def test_journal_raises_on_server_error(self, journal, respx_mock):
@@ -76,13 +97,15 @@ class TestJournal:
 
     @mark.respx()
     def test_write_objective(self, journal, respx_mock):
-        respx_mock.put("projects/workspace/name/journal/objective").mock(
+        route = respx_mock.put("projects/workspace/name/journal/objective").mock(
             Response(200, json={"version": 1})
         )
 
         stored = journal.write_objective("Predict prices.", version=0)
         assert stored["text"] == "Predict prices."
         assert stored["version"] == 1
+        request = route.calls[0].request
+        assert json.loads(request.content) == {"text": "Predict prices.", "version": 0}
 
     @mark.respx()
     def test_write_objective_conflicts(self, journal, respx_mock):
@@ -95,13 +118,18 @@ class TestJournal:
 
     @mark.respx()
     def test_write_context(self, journal, respx_mock):
-        respx_mock.put("projects/workspace/name/journal/context").mock(
+        route = respx_mock.put("projects/workspace/name/journal/context").mock(
             Response(200, json={"version": 3})
         )
 
         stored = journal.write_context("The business context.", version=2)
         assert stored["text"] == "The business context."
         assert stored["version"] == 3
+        request = route.calls[0].request
+        assert json.loads(request.content) == {
+            "text": "The business context.",
+            "version": 2,
+        }
 
     @mark.respx()
     def test_write_context_conflicts(self, journal, respx_mock):
@@ -121,15 +149,20 @@ class TestJournal:
 
     @mark.respx()
     def test_write_modelling_decisions(self, journal, respx_mock):
-        respx_mock.put("projects/workspace/name/journal/modelling-decisions").mock(
-            Response(200, json={"version": 2})
-        )
+        route = respx_mock.put(
+            "projects/workspace/name/journal/modelling-decisions"
+        ).mock(Response(200, json={"version": 2}))
 
         stored = journal.write_modelling_decisions(
             {"metric": "r2", "horizon": None}, version=1
         )
         assert stored["values"] == {"metric": "r2", "horizon": None}
         assert stored["version"] == 2
+        request = route.calls[0].request
+        assert json.loads(request.content) == {
+            "values": {"metric": "r2", "horizon": None},
+            "version": 1,
+        }
 
     @mark.respx()
     def test_write_modelling_decisions_conflicts(self, journal, respx_mock):
@@ -185,6 +218,10 @@ class TestExperiments:
         assert journal.get_experiment("0195b46a-8e50-7e39-8bb6-2f4510ba7b0a") is None
 
     @mark.respx()
+    def test_get_experiment_with_non_uuid_id_returns_none(self, journal, respx_mock):
+        assert journal.get_experiment("not-a-uuid") is None
+
+    @mark.respx()
     def test_get_experiment_raises_on_server_error(self, journal, respx_mock):
         respx_mock.get(
             "projects/workspace/name/experiments/0195b46a-8e50-7e39-8bb6-2f4510ba7b0a"
@@ -196,13 +233,17 @@ class TestExperiments:
     @mark.respx()
     def test_create_experiment(self, journal, respx_mock):
         row = _record()
-        respx_mock.post("projects/workspace/name/experiments").mock(
+        route = respx_mock.post("projects/workspace/name/experiments").mock(
             Response(201, json=row)
         )
 
         stored = journal.create_experiment(row)
         assert stored["id"] == row["id"]
         assert stored["version"] == 1
+        request = route.calls[0].request
+        assert json.loads(request.content) == {
+            key: value for key, value in row.items() if key != "version"
+        }
 
     @mark.respx()
     def test_create_experiment_conflicts(self, journal, respx_mock):
@@ -210,6 +251,16 @@ class TestExperiments:
         respx_mock.post("projects/workspace/name/experiments").mock(Response(409))
 
         with raises(JournalConflictError, match="already exists"):
+            journal.create_experiment(row)
+
+    @mark.respx()
+    def test_create_experiment_conflicts_with_message(self, journal, respx_mock):
+        row = _record()
+        respx_mock.post("projects/workspace/name/experiments").mock(
+            Response(409, json={"message": "Duplicate source and check."})
+        )
+
+        with raises(JournalConflictError, match="Duplicate source and check."):
             journal.create_experiment(row)
 
     @mark.respx()
@@ -228,13 +279,20 @@ class TestExperiments:
         respx_mock.get(f"projects/workspace/name/experiments/{id}").mock(
             Response(200, json=row)
         )
-        respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(
+        route = respx_mock.put(f"projects/workspace/name/experiments/{id}").mock(
             Response(200, json=updated)
         )
 
         stored = journal.update_experiment({**row, "status": "running"})
         assert stored["status"] == "running"
         assert stored["version"] == 2
+        request = route.calls[0].request
+        assert json.loads(request.content) == {
+            "version": 1,
+            "status": "running",
+            "notes": None,
+            "abandon_reason": None,
+        }
 
     @mark.respx()
     def test_update_experiment_conflicts(self, journal, respx_mock):
