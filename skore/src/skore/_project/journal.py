@@ -1,20 +1,16 @@
-"""Render a project's journal as markdown and HTML.
+"""Render a project's journal as markdown.
 
-``render_journal`` and ``render_journal_html`` read the project data through a
-small duck-typed interface (``name``, ``journal()``, ``experiments()``, and
-``summarize()``). They build one structured view of the journal (Status,
-Project context, Modelling decisions, History, Backlog, and Ideas) and format
-it either as markdown or, via a Jinja template, as HTML. :meth:`Summary.to_markdown`
-and the summary HTML representation build on them, and the skills site renders
-the markdown as the project journal.
+``render_journal`` reads the project data through a small duck-typed interface
+(``name``, ``journal()``, ``experiments()``, and ``summarize()``). It builds one
+structured view of the journal (Goal, Project context, Modelling decisions,
+History, Backlog, and Ideas) and formats it as markdown. :meth:`Summary.to_markdown`
+builds on it, and the skills site renders the markdown as the project journal.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Any
-
-from skore._utils.repr.html_repr import render_template
 
 if TYPE_CHECKING:
     from skore._project.experiments import ExperimentRecord
@@ -47,9 +43,6 @@ _CLASSIFICATION_TASKS = frozenset(
     }
 )
 _REGRESSION_TASKS = frozenset({"regression", "multioutput-regression"})
-
-# The statuses whose records feed the derived "Status" section.
-_LAST_EXPERIMENT_STATUSES = frozenset({"running", "history", "abandoned"})
 
 
 def _headline(metadata: dict[str, Any]) -> str:
@@ -113,16 +106,6 @@ def _report_name(
     return str(report.get("key") or source_id)
 
 
-def _last_experiment(records: list[ExperimentRecord]) -> ExperimentRecord | None:
-    """Return the most recently updated terminal or running experiment."""
-    candidates = [
-        record for record in records if record["status"] in _LAST_EXPERIMENT_STATUSES
-    ]
-    if not candidates:
-        return None
-    return max(candidates, key=lambda record: record["updated_at"])
-
-
 def _ordered_decisions(values: dict[str, str | None]) -> list[tuple[str, str]]:
     """Return the modelling decisions in display order, dropping null values."""
     ordered = [key for key in _MODELLING_DECISIONS_ORDER if key in values]
@@ -152,9 +135,10 @@ def _inline(value: object) -> str:
 
 @dataclass
 class _JournalData:
-    """Structured journal content shared by the markdown and HTML renderers."""
+    """Structured journal content rendered by the markdown renderer."""
 
-    status: list[tuple[str, str]]
+    name: str
+    goal: str
     context: str | None
     modelling_decisions: list[tuple[str, str]]
     history: list[dict]
@@ -174,21 +158,6 @@ def _journal_data(project: Any) -> _JournalData | None:
     reports_by_canonical_id: dict[str, dict[str, Any]] = {
         str(report.get("report_id") or report.get("id")): report for report in reports
     }
-    ml_task = reports[0]["ml_task"] if reports else None
-
-    project_line = _inline(project.name)
-    if ml_task:
-        project_line += f" ({_inline(ml_task)})"
-    status = [("Project / dataset", project_line)]
-    status.append(("Goal", _inline(journal["objective"]["text"])))
-    last = _last_experiment(experiments)
-    if last is not None:
-        status.append(
-            ("Last experiment", f"{_inline(last['name'])} ({last['status']})")
-        )
-        report = reports_by_canonical_id.get(last["id"])
-        if report is not None:
-            status.append(("Last result", _headline(report)))
 
     context = journal["context"]["text"] or None
 
@@ -220,28 +189,32 @@ def _journal_data(project: Any) -> _JournalData | None:
         )
     ]
 
-    return _JournalData(status, context, modelling_decisions, history, backlog, ideas)
+    return _JournalData(
+        _inline(project.name),
+        _inline(journal["objective"]["text"]),
+        context,
+        modelling_decisions,
+        history,
+        backlog,
+        ideas,
+    )
 
 
 def _history_row(record: ExperimentRecord, reports: dict[str, dict[str, Any]]) -> dict:
     """Build one History row, using the abandon reason for dropped runs."""
     if record["status"] == "abandoned":
         return {
+            "question": record["question"],
             "name": record["name"],
-            "intent": record["question"],
             "status": "abandoned",
             "headline": record.get("abandon_reason") or "",
-            "report": "",
-            "notes": record.get("notes") or "",
         }
     report = reports.get(record["id"])
     return {
+        "question": record["question"],
         "name": record["name"],
-        "intent": record["question"],
         "status": "done",
         "headline": _headline(report) if report is not None else "",
-        "report": record["name"],
-        "notes": record.get("notes") or "",
     }
 
 
@@ -250,6 +223,7 @@ def _backlog_row(record: ExperimentRecord, reports: dict[str, dict[str, Any]]) -
     status = "running" if record["status"] == "running" else "waiting"
     return {
         "question": record["question"],
+        "name": record["name"],
         "status": status,
         "source": _source_label(record, reports),
     }
@@ -259,16 +233,14 @@ def _idea_row(record: ExperimentRecord, reports: dict[str, dict[str, Any]]) -> d
     """Build one Ideas row."""
     return {
         "question": record["question"],
+        "name": record["name"],
         "status": record["status"],
-        "experiment": record["name"],
         "source": _source_label(record, reports),
     }
 
 
-def _markdown_status(status: list[tuple[str, str]]) -> str:
-    lines = ["## Status"]
-    lines.extend(f"- {field}: {_inline(value)}" for field, value in status)
-    return "\n".join(lines)
+def _markdown_goal(goal: str) -> str:
+    return f"## Goal\n\n{goal}"
 
 
 def _markdown_context(context: str | None) -> str:
@@ -296,12 +268,12 @@ def _markdown_history(history: list[dict]) -> str:
     lines = [
         "## History",
         "",
-        "| Name | Intent | Status | Headline result | Report | Notes |",
-        "|---|---|---|---|---|---|",
+        "| Question | Name | Status | Headline result |",
+        "|---|---|---|---|",
     ]
     lines.extend(
-        f"| {_cell(row['name'])} | {_cell(row['intent'])} | {row['status']} "
-        f"| {_cell(row['headline'])} | {_cell(row['report'])} | {_cell(row['notes'])} |"
+        f"| {_cell(row['question'])} | {_cell(row['name'])} | {row['status']} "
+        f"| {_cell(row['headline'])} |"
         for row in history
     )
     return "\n".join(lines)
@@ -313,11 +285,12 @@ def _markdown_backlog(backlog: list[dict]) -> str:
     lines = [
         "## Backlog",
         "",
-        "| Item | Status | Source |",
-        "|---|---|---|",
+        "| Question | Name | Status | Source |",
+        "|---|---|---|---|",
     ]
     lines.extend(
-        f"| {_cell(row['question'])} | {row['status']} | {_cell(row['source'])} |"
+        f"| {_cell(row['question'])} | {_cell(row['name'])} | {row['status']} "
+        f"| {_cell(row['source'])} |"
         for row in backlog
     )
     return "\n".join(lines)
@@ -329,11 +302,11 @@ def _markdown_ideas(ideas: list[dict]) -> str:
     lines = [
         "## Ideas",
         "",
-        "| Question | Status | Experiment | Source |",
+        "| Question | Name | Status | Source |",
         "|---|---|---|---|",
     ]
     lines.extend(
-        f"| {_cell(row['question'])} | {row['status']} | {_cell(row['experiment'])} "
+        f"| {_cell(row['question'])} | {_cell(row['name'])} | {row['status']} "
         f"| {_cell(row['source'])} |"
         for row in ideas
     )
@@ -345,9 +318,9 @@ def render_journal(project: Any) -> str:
 
     The ``project`` argument is a project backend with ``name``,
     ``journal()``, ``experiments()``, and ``summarize()``, as stored on a
-    :class:`~skore.Summary`. The sections appear in this order: Status,
-    Project context, Modelling decisions, History, Backlog, Ideas. A section is
-    omitted when it has nothing to show.
+    :class:`~skore.Summary`. The document leads with the project name, followed
+    by these sections in order: Goal, Project context, Modelling decisions,
+    History, Backlog, Ideas. A section is omitted when it has nothing to show.
 
     Parameters
     ----------
@@ -364,7 +337,8 @@ def render_journal(project: Any) -> str:
         return ""
 
     sections = [
-        _markdown_status(data.status),
+        f"# {data.name}",
+        _markdown_goal(data.goal),
         _markdown_context(data.context),
         _markdown_decisions(data.modelling_decisions),
         _markdown_history(data.history),
@@ -372,21 +346,3 @@ def render_journal(project: Any) -> str:
         _markdown_ideas(data.ideas),
     ]
     return "\n\n".join(section for section in sections if section)
-
-
-def render_journal_html(project: Any) -> str:
-    """Render a project's journal as HTML for the summary representation."""
-    data = _journal_data(project)
-    if data is None:
-        return ""
-    return render_template(
-        "project/journal.html.j2",
-        {
-            "status": data.status,
-            "context": data.context,
-            "modelling_decisions": data.modelling_decisions,
-            "history": data.history,
-            "backlog": data.backlog,
-            "ideas": data.ideas,
-        },
-    )

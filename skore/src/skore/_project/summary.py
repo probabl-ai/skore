@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 from pandas import Categorical, DataFrame, Timestamp, isna, to_datetime
 from pandas.api.types import is_datetime64_any_dtype, is_numeric_dtype
 
-from skore._project.journal import render_journal, render_journal_html
+from skore._project.journal import render_journal
 from skore._utils.repr import ReprHTMLMixin
 from skore._utils.repr.html_repr import render_template
 
@@ -35,7 +35,7 @@ _COLUMN_ORDER = (
 )
 _HIDDEN_COLUMNS = ("learner", "dataset", "report_type")
 # Columns shown in the markdown report table, in order. Metric columns follow.
-_MARKDOWN_METADATA = ("key", "date", "learner", "dataset", "report_type")
+_MARKDOWN_METADATA = ("key", "date", "learner", "report_type")
 # Stored metadata that carries no user-facing signal in the report table.
 _INTERNAL_METADATA = frozenset(
     {
@@ -322,9 +322,10 @@ class Summary(ReprHTMLMixin):
     def to_markdown(self) -> str:
         """Return the journal and the report summary as a markdown document.
 
-        The journal sections (Status, Project context, Modelling decisions,
-        History, Backlog, and Ideas) come first, followed by the report table.
-        A project without a journal backend renders only the report table.
+        The journal (the project name, then the Goal, Project context,
+        Modelling decisions, History, Backlog, and Ideas sections) comes first,
+        followed by the report table. A project without a journal backend
+        renders only the report table.
         """
         sections: list[str] = []
         if self.project is not None:
@@ -342,9 +343,6 @@ class Summary(ReprHTMLMixin):
     def _html_repr(self) -> str:
         """Show the HTML representation of the summary as a table."""
         container_id = f"skore-summary-{uuid.uuid4().hex[:8]}"
-        journal_html = (
-            render_journal_html(self.project) if self.project is not None else ""
-        )
 
         if self._summary.empty:
             return render_template(
@@ -356,7 +354,6 @@ class Summary(ReprHTMLMixin):
                     "rows": [],
                     "filters": [],
                     "has_rows": False,
-                    "journal_html": journal_html,
                 },
             )
 
@@ -417,6 +414,5 @@ class Summary(ReprHTMLMixin):
                 "rows": rows,
                 "filters": filters,
                 "has_rows": bool(rows),
-                "journal_html": journal_html,
             },
         )

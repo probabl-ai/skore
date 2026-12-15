@@ -110,10 +110,9 @@ means the field does not apply and is omitted from rendered tables; an empty
 string means it applies but has no answer yet and stays visible. The library
 does not validate the keys; the skills that frame the problem own those rules.
 
-The rendered journal also includes the status, the history, the backlog, and
-the ideas of the project. Those come from the project's experiments rather than
-from journal records. :meth:`Summary.to_markdown` renders the full journal, and
-the HTML representation of a summary shows it above the report table.
+The rendered journal also includes the history, the backlog, and the ideas of
+the project. Those come from the project's experiments rather than from journal
+records. :meth:`Summary.to_markdown` renders the full journal.
 
 .. _synchronizing-projects:
 

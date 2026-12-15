@@ -6,7 +6,7 @@ from sklearn.datasets import make_regression
 from sklearn.linear_model import LinearRegression
 
 from skore import Project
-from skore._project.journal import render_journal, render_journal_html
+from skore._project.journal import render_journal
 from skore.agent import create_experiment
 
 
@@ -90,13 +90,14 @@ def test_section_order_and_modelling_decisions(tmp_path):
     abandoned.start().abandon("No longer relevant.")
     markdown = render_journal(_backend(project))
 
-    status = markdown.index("## Status")
+    header = markdown.index("# demo")
+    goal = markdown.index("## Goal")
     context = markdown.index("## Project context")
     decisions = markdown.index("## Modelling decisions")
     history = markdown.index("## History")
     backlog = markdown.index("## Backlog")
     ideas = markdown.index("## Ideas")
-    assert status < context < decisions < history < backlog < ideas
+    assert header < goal < context < decisions < history < backlog < ideas
 
     # ``horizon`` (None) is omitted, ``baseline_note`` (empty) stays.
     assert "| Horizon |" not in markdown
@@ -106,12 +107,13 @@ def test_section_order_and_modelling_decisions(tmp_path):
 
 
 def test_empty_sections_are_omitted(tmp_path):
-    """A project with only an objective shows Status, no other sections."""
+    """A project with only an objective shows the name and goal, nothing else."""
     project = _project(tmp_path)
     project.set_objective("Predict prices.", 0)
     markdown = render_journal(_backend(project))
-    assert "## Status" in markdown
-    assert "- Goal: Predict prices." in markdown
+    assert markdown.startswith("# demo")
+    assert "## Goal" in markdown
+    assert "Predict prices." in markdown
     for section in (
         "Project context",
         "Modelling decisions",
@@ -122,21 +124,13 @@ def test_empty_sections_are_omitted(tmp_path):
         assert f"## {section}" not in markdown
 
 
-def test_status_is_derived_from_project_and_last_experiment(tmp_path):
-    """Status shows the project, ml_task, objective, and last experiment."""
-    X, y = make_regression(n_samples=200, n_features=5, random_state=0)
+def test_document_leads_with_project_name_and_goal(tmp_path):
+    """The document opens with the project name as the header and a goal section."""
     project = _project(tmp_path)
     project.set_objective("Predict prices.", 0)
-    experiment = create_experiment(
-        project, "baseline", "Fit a baseline?", status="backlog"
-    )
-    experiment.run(LinearRegression(), X, y, splitter=0.5)
-
     markdown = render_journal(_backend(project))
-    assert "- Project / dataset: demo (regression)" in markdown
-    assert "- Goal: Predict prices." in markdown
-    assert "- Last experiment: baseline (history)" in markdown
-    assert "- Last result: rmse " in markdown
+    assert markdown.startswith("# demo")
+    assert "## Goal\n\nPredict prices." in markdown
 
 
 def test_history_abandoned_rows_show_reason(tmp_path):
@@ -149,7 +143,7 @@ def test_history_abandoned_rows_show_reason(tmp_path):
 
     markdown = render_journal(_backend(project))
     history_table = markdown[markdown.index("## History") :]
-    row = "| drop-me | Will be dropped? | abandoned | Data were unavailable. |  |"
+    row = "| Will be dropped? | drop-me | abandoned | Data were unavailable. |"
     assert row in history_table
 
 
@@ -161,9 +155,9 @@ def test_backlog_and_ideas_tables(tmp_path):
 
     markdown = render_journal(_backend(project))
     backlog = markdown[markdown.index("## Backlog") : markdown.index("## Ideas")]
-    assert "| Do the first thing? | waiting | user |" in backlog
+    assert "| Do the first thing? | first | waiting | user |" in backlog
     ideas = markdown[markdown.index("## Ideas") :]
-    assert "| Consider an idea? | aside | idea | user |" in ideas
+    assert "| Consider an idea? | idea | aside | user |" in ideas
     # No B<n> backlog numbers.
     assert "B1" not in markdown and "B2" not in markdown
 
@@ -179,21 +173,12 @@ def test_to_markdown_renders_journal_then_reports(tmp_path):
     experiment.run(LinearRegression(), X, y, splitter=0.5)
 
     markdown = project.summarize().to_markdown()
-    assert "## Status" in markdown
+    assert "# demo" in markdown
     assert "# Reports" in markdown
     reports = markdown[markdown.index("# Reports") :]
     # Internal columns are not shown.
     assert "local_path" not in reports
     assert "| key |" in reports
-
-
-def test_html_repr_renders_journal(tmp_path):
-    """The HTML representation embeds the rendered journal."""
-    project = _project(tmp_path)
-    project.set_context("Business context.", 0)
-    html = project.summarize()._html_repr()
-    assert "Project context" in html
-    assert "Business context." in html
 
 
 def test_headline_uses_roc_auc_for_classification():
@@ -212,7 +197,7 @@ def test_headline_uses_roc_auc_for_classification():
         ],
     )
     markdown = render_journal(backend)
-    assert "- Last result: roc_auc 0.9" in markdown
+    assert "| roc_auc 0.9 |" in markdown
 
 
 def test_headline_falls_back_to_first_available_metric_for_unknown_task():
@@ -230,7 +215,7 @@ def test_headline_falls_back_to_first_available_metric_for_unknown_task():
         ],
     )
     markdown = render_journal(backend)
-    assert "- Last result: log_loss 0.5" in markdown
+    assert "| log_loss 0.5 |" in markdown
 
 
 def test_headline_is_empty_when_no_metric_is_known():
@@ -240,7 +225,7 @@ def test_headline_is_empty_when_no_metric_is_known():
         [{"id": "e", "report_id": "e", "ml_task": "clustering", "key": "e"}],
     )
     markdown = render_journal(backend)
-    assert "- Last result: " in markdown
+    assert "| done |  |" in markdown
 
 
 def test_headline_is_empty_when_the_metric_value_is_null():
@@ -250,7 +235,7 @@ def test_headline_is_empty_when_the_metric_value_is_null():
         [{"id": "e", "report_id": "e", "ml_task": "regression", "key": "e"}],
     )
     markdown = render_journal(backend)
-    assert "- Last result: " in markdown
+    assert "| done |  |" in markdown
 
 
 def test_headline_keeps_a_ragged_metric_as_text():
@@ -268,7 +253,7 @@ def test_headline_keeps_a_ragged_metric_as_text():
         ],
     )
     markdown = render_journal(backend)
-    assert "- Last result: rmse n/a" in markdown
+    assert "| rmse n/a |" in markdown
 
 
 def test_source_labels_audit_design_and_user():
@@ -312,7 +297,7 @@ def test_source_label_audit_without_source_uses_placeholder():
     assert "| audit:?:checks.LowScore |" in markdown
 
 
-def test_render_journal_html_empty_without_journal():
+def test_render_journal_empty_without_journal():
     """A backend with no journal renders nothing, not an error."""
     no_journal = type(
         "NoJournal",
@@ -320,4 +305,3 @@ def test_render_journal_html_empty_without_journal():
         {"name": "demo", "experiments": lambda: [], "summarize": lambda: []},
     )()
     assert render_journal(no_journal) == ""
-    assert render_journal_html(no_journal) == ""

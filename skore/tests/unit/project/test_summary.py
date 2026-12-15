@@ -595,7 +595,7 @@ class TestSummary:
         markdown = Summary(frame).to_markdown()
 
         assert "# Reports" in markdown
-        assert "## Status" not in markdown
+        assert "## Goal" not in markdown
 
     def test_to_markdown_with_backend_without_journal(
         self, estimator_report_regression
@@ -605,7 +605,7 @@ class TestSummary:
         markdown = summary.to_markdown()
 
         assert "# Reports" in markdown
-        assert "## Status" not in markdown
+        assert "## Goal" not in markdown
 
     def test_markdown_cell_handles_na(self):
         assert Summary._markdown_cell(float("nan")) == ""

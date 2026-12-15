@@ -643,7 +643,7 @@ class Project:
                     f"{record['status']!r}."
                 ) from None
             raise
-        return cast(ExperimentRecord, response.json())
+        return cast("ExperimentRecord", response.json())
 
     def journal(self) -> JournalRecord:
         """Return the objective, context, and modelling decisions.
