@@ -1,3 +1,5 @@
+import numpy as np
+import pandas as pd
 import pytest
 from sklearn.decomposition import PCA
 from sklearn.linear_model import LinearRegression
@@ -6,6 +8,7 @@ from sklearn.pipeline import make_pipeline
 from sklearn.preprocessing import SplineTransformer, StandardScaler
 
 from skore import EstimatorReport, PermutationImportanceDisplay
+from skore._utils.skrub import SKRUB_AT_LEAST_0_12
 from skore._utils.testing import check_cache_changed
 
 
@@ -219,6 +222,90 @@ def test_seed_wrong_type(regression_train_test_split):
         ValueError, match="seed must be an integer or None; got <class 'str'>"
     ):
         report.inspection.permutation_importance(seed="42")
+
+
+def _skrub_learner_report():
+    import skrub
+    from sklearn.datasets import make_regression
+
+    X, y = make_regression(n_samples=50, n_features=3, random_state=0)
+    X = pd.DataFrame(X, columns=["a", "b", "c"])
+    pred = (
+        skrub.X(X)
+        .skb.apply(StandardScaler())
+        .skb.set_name("scaled")
+        .skb.apply(LinearRegression(), y=skrub.y(y))
+    )
+    split = pred.skb.train_test_split(random_state=0)
+    learner = pred.skb.make_learner().fit(split["train"])
+    return EstimatorReport(learner, test_data=split["test"])
+
+
+@pytest.mark.skipif(not SKRUB_AT_LEAST_0_12, reason="requires skrub >= 0.12")
+@pytest.mark.parametrize("at_step", [None, "scaled"])
+def test_skrub_learner(at_step):
+    report = _skrub_learner_report()
+    display = report.inspection.permutation_importance(
+        at_step=at_step, n_repeats=2, seed=0
+    )
+    assert display.frame()["feature"].tolist() == ["a", "b", "c"]
+
+
+@pytest.mark.skipif(not SKRUB_AT_LEAST_0_12, reason="requires skrub >= 0.12")
+def test_skrub_learner_unaligned_step():
+    import skrub
+
+    rng = np.random.default_rng(0)
+    n_orders = 20
+    order_ids = pd.DataFrame({"order_id": np.arange(n_orders)})
+    items = pd.DataFrame(
+        {
+            "order_id": np.repeat(np.arange(n_orders), 2),
+            "a": rng.normal(size=2 * n_orders),
+            "b": rng.normal(size=2 * n_orders),
+        }
+    )
+    y = rng.normal(size=n_orders)
+
+    all_items = skrub.var("all_items", items)
+    orders = skrub.X(order_ids)
+    selected_items = orders.skb.apply_func(
+        lambda o, it: it[it["order_id"].isin(o["order_id"])], all_items
+    ).skb.set_name("items")
+    features = orders.skb.apply_func(
+        lambda o, it: o.merge(it.groupby("order_id").mean(), on="order_id").drop(
+            columns="order_id"
+        ),
+        selected_items,
+    )
+    pred = features.skb.apply(LinearRegression(), y=skrub.y(y))
+    split = pred.skb.train_test_split(random_state=0)
+    learner = pred.skb.make_learner().fit(split["train"])
+    report = EstimatorReport(learner, test_data=split["test"])
+
+    display = report.inspection.permutation_importance(
+        at_step="items", n_repeats=2, seed=0
+    )
+    assert display.frame()["feature"].tolist() == ["order_id", "a", "b"]
+
+    with pytest.raises(
+        ValueError,
+        match="max_samples cannot be used to subsample rows when they differ",
+    ):
+        report.inspection.permutation_importance(
+            at_step="items", max_samples=0.5, n_repeats=2, seed=0
+        )
+
+
+def test_skrub_learner_old_skrub(monkeypatch):
+    if not SKRUB_AT_LEAST_0_12:
+        pytest.skip("report creation for skrub learners needs skrub >= 0.12")
+    report = _skrub_learner_report()
+    monkeypatch.setattr(
+        "skore._displays.inspection.permutation_importance.SKRUB_AT_LEAST_0_12", False
+    )
+    with pytest.raises(ImportError, match="requires skrub >= 0.12.0"):
+        report.inspection.permutation_importance(seed=0)
 
 
 @pytest.mark.parametrize(
