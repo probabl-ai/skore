@@ -5,6 +5,7 @@ import pytest
 import seaborn as sns
 
 from skore._displays import PredictionErrorDisplay
+from skore._exceptions import PredictionShapeMismatchError
 from skore._utils.testing import check_frame_structure
 
 
@@ -136,3 +137,23 @@ class TestPredictionErrorDisplay:
             report = report[0]
         display = report.metrics.prediction_error(subsample=subsample, seed=0)
         assert isinstance(display, PredictionErrorDisplay)
+
+
+@pytest.mark.parametrize(
+    ("ml_task", "y_true", "y_pred"),
+    [
+        ("regression", np.zeros(4), np.zeros((4, 3))),
+        ("multioutput-regression", np.zeros((4, 2)), np.zeros((4, 3))),
+    ],
+)
+def test_prediction_shape_mismatch(ml_task, y_true, y_pred):
+    """Check that predictions incompatible with the targets are rejected early."""
+    with pytest.raises(PredictionShapeMismatchError, match="requires"):
+        PredictionErrorDisplay._compute_data_for_display(
+            y_true=y_true,
+            y_pred=y_pred,
+            report_type="estimator",
+            estimator_name="estimator",
+            ml_task=ml_task,
+            data_source="test",
+        )

@@ -4,10 +4,11 @@ from itertools import chain, repeat
 import polars as pl
 import skrub
 from joblib import dump, hash
-from numpy import array
+from numpy import array, column_stack
 from pandas import DataFrame
 from pydantic import ValidationError
 from pytest import fixture, mark, param, raises
+from sklearn.base import BaseEstimator, RegressorMixin
 from sklearn.datasets import make_classification, make_regression
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import RandomForestClassifier
@@ -50,6 +51,20 @@ from skore._plugins.hub.report import (
 from skore._plugins.hub.report.cross_validation_report import (
     SPLITTING_STRATEGY_MAX_INDEX_COUNT,
 )
+
+
+class QuantileRegressor(RegressorMixin, BaseEstimator):
+    """
+    Emulate a regressor that outputs 2D predictions containing quantiles, like TabICL.
+    """
+
+    def fit(self, X, y):
+        self.regressor_ = DummyRegressor().fit(X, y)
+        return self
+
+    def predict(self, X):
+        y_pred = self.regressor_.predict(X)
+        return column_stack([y_pred - 1, y_pred, y_pred + 1])
 
 
 def unique(iterable):
@@ -121,6 +136,19 @@ def test_y_is_a_polars_series(project):
     CrossValidationReportPayload(
         project=project, report=report, key="<key>"
     ).model_dump()
+
+
+@mark.respx(assert_all_called=False)
+def test_model_dump_with_multicolumn_predictions(project):
+    X, y = make_regression(n_samples=20, n_features=3, random_state=0)
+    report = evaluate(QuantileRegressor(), X=X, y=y, splitter=2)
+    for metric in set(report.metrics.available()) - {"fit_time", "predict_time"}:
+        report.metrics.remove(metric)
+    payload = CrossValidationReportPayload(project=project, report=report, key="<key>")
+
+    payload_dict = payload.model_dump()
+
+    assert "prediction_error" not in {media["name"] for media in payload_dict["medias"]}
 
 
 class TestCrossValidationReportPayload:

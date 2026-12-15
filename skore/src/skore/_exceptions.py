@@ -26,3 +26,7 @@ class ProjectLoadError(Exception):
 
 class JournalConflictError(RuntimeError):
     """The journal write is based on an outdated record."""
+
+
+class PredictionShapeMismatchError(ValueError):
+    """Predictions and targets do not have compatible shapes for a display."""

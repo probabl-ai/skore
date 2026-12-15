@@ -63,6 +63,8 @@ class CheckMetricsConsistencyAcrossSplits(Check):
                 if idx not in _TIMING_METRICS_FLAT
             ]
         )
+        if votes.size == 0:
+            return None
         explanation = []
         for cv in range(report_data.shape[1]):
             majority, n_positive, total = majority_vote(votes[:, cv].tolist())
