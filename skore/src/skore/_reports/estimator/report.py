@@ -372,6 +372,7 @@ class EstimatorReport(_BaseReport, DirNamesMixin):
             # so we won't try ensuring backward compatibility.
             "optional": {
                 "cache": cached_results,
+                "checks_registry": list(self._checks_registry),
             },
         }
 
@@ -409,7 +410,9 @@ class EstimatorReport(_BaseReport, DirNamesMixin):
             }
         )
         report._metric_registry = state["metric_registry"]
-        report._checks_registry = list(_BUILTIN_CHECKS)
+        report._checks_registry = list(
+            state["optional"].get("checks_registry", _BUILTIN_CHECKS)
+        )
 
         return report
 

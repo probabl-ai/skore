@@ -18,7 +18,8 @@ from sklearn.pipeline import Pipeline
 from sklearn.utils.fixes import parse_version
 from sklearn.utils.validation import check_is_fitted
 
-from skore import CrossValidationReport, EstimatorReport, evaluate
+from skore import Check, CrossValidationReport, EstimatorReport, evaluate
+from skore._checks import _BUILTIN_CHECKS
 from skore._externals.sklearn_compat import convert_container
 from skore._reports.cross_validation.report import _generate_estimator_report
 from skore._utils.repr.paginated_metrics import METRICS_HTML_PAGE_SIZE
@@ -411,6 +412,44 @@ def test_cross_validation_report_split_indices_from_data_op_cv():
     ):
         np.testing.assert_array_equal(train_a, train_b)
         np.testing.assert_array_equal(test_a, test_b)
+
+
+class _CustomCheck(Check):
+    code = "TST001"
+    title = "Custom check"
+    report_types = ["cross-validation"]
+    severity = "issue"
+
+    def check_function(self, report):
+        return None
+
+
+def test_from_dict_restores_checks_registry(logistic_binary_classification_data):
+    estimator, X, y = logistic_binary_classification_data
+    report = CrossValidationReport(estimator, X, y, splitter=2)
+    report.checks.remove("SKD001")
+    report.checks.add([_CustomCheck()])
+
+    restored = CrossValidationReport.from_dict(report.to_dict())
+
+    codes = [check.code for check in restored._checks_registry]
+    assert codes == [check.code for check in report._checks_registry]
+    assert "SKD001" not in codes
+    assert "TST001" in codes
+
+
+def test_from_dict_without_checks_registry_uses_builtin_checks(
+    logistic_binary_classification_data,
+):
+    estimator, X, y = logistic_binary_classification_data
+    report = CrossValidationReport(estimator, X, y, splitter=2)
+    report.checks.remove("SKD001")
+    state = report.to_dict()
+    state.pop("optional", None)
+
+    restored = CrossValidationReport.from_dict(state)
+
+    assert restored._checks_registry == list(_BUILTIN_CHECKS)
 
 
 def test_get_from_dict_with_grouped_data_op_cv():

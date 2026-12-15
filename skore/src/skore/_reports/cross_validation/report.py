@@ -353,6 +353,10 @@ class CrossValidationReport(_BaseReport, DirNamesMixin):
             "data": self._data,
             "split_indices": self._split_indices,
             "estimator_reports": sub_states,
+            # ---------- OPTIONAL STATE ------------
+            # not crucial for reconstructing a report, so no backward compatibility
+            # is ensured.
+            "optional": {"checks_registry": list(self._checks_registry)},
         }
 
     @classmethod
@@ -377,7 +381,9 @@ class CrossValidationReport(_BaseReport, DirNamesMixin):
         report.estimator = state["estimator"]
         report._data = state["data"]
         report._split_indices = state["split_indices"]
-        report._checks_registry = list(_BUILTIN_CHECKS)
+        report._checks_registry = list(
+            state.get("optional", {}).get("checks_registry", _BUILTIN_CHECKS)
+        )
         # TODO? Include splitter in state?
         report._splitter = None
         report.n_jobs = None
