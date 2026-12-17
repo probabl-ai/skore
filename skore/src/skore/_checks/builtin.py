@@ -19,6 +19,7 @@ from skore._checks.skd014_hyperparams_at_search_edge import CheckHyperparamsAtSe
 from skore._checks.skd015_search_params_to_tune import CheckSearchParamsToTune
 from skore._checks.skd016_estimator_not_tuned import CheckEstimatorNotTuned
 from skore._checks.skd017_train_test_duplicates import CheckTrainTestDuplicates
+from skore._checks.skd018_search_cv_default_scoring import CheckSearchCVDefaultScoring
 
 _BUILTIN_CHECKS = [
     CheckOverfitting(),
@@ -38,4 +39,5 @@ _BUILTIN_CHECKS = [
     CheckSearchParamsToTune(),
     CheckEstimatorNotTuned(),
     CheckTrainTestDuplicates(),
+    CheckSearchCVDefaultScoring(),
 ]
