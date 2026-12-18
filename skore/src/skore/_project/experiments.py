@@ -56,6 +56,28 @@ EXPERIMENT_COLUMNS = (
 TRIAGE_STATUSES = frozenset({"aside", "discarded"})
 NOTES_STATUSES = frozenset({"aside", "backlog", "running", "history"})
 RUN_STATUSES = frozenset({"backlog", "running"})
+# Advancement of a status, most advanced first. Equal-rank statuses are
+# terminal or triage states reconciled by ``updated_at``. Used by sync.
+STATUS_RANK = {
+    "history": 0,
+    "abandoned": 0,
+    "running": 1,
+    "backlog": 2,
+    "aside": 3,
+    "discarded": 3,
+}
+
+
+def is_advancement(current: ExperimentStatus, new: ExperimentStatus) -> bool:
+    """Return whether ``new`` is no less advanced than ``current``.
+
+    Equal-rank statuses (``history`` and ``abandoned``, ``aside`` and
+    ``discarded``) count as equal. Synchronization uses this rule because it
+    only ever reconciles a record toward the more advanced status.
+    """
+    return STATUS_RANK[new] <= STATUS_RANK[current]
+
+
 _TRANSITIONS = frozenset(
     {
         ("aside", "discarded"),
