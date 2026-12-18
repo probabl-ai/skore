@@ -41,8 +41,8 @@ record with :meth:`Project.set_objective`, :meth:`Project.set_context`, and
 :meth:`Project.set_modelling_decisions`. Every write names the ``version`` it is
 based on; a stale version raises :class:`~skore._exceptions.JournalConflictError`.
 
-The status, history, backlog, and ideas of a project come from its experiments
-and are not stored as journal records. :meth:`Summary.to_markdown` renders the
+The history, backlog, and ideas of a project come from its experiments and are
+not stored as journal records. :meth:`Summary.to_markdown` renders the
 whole journal, and :meth:`Project.sync` carries the journal records and
 experiment rows between projects.
 

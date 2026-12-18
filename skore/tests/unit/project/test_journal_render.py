@@ -218,6 +218,24 @@ def test_headline_falls_back_to_first_available_metric_for_unknown_task():
     assert "| log_loss 0.5 |" in markdown
 
 
+def test_headline_uses_the_mean_metric_for_cross_validation():
+    """A cross-validation report with only ``_mean`` metrics headlines it."""
+    backend = _fake_backend(
+        [_record("e", status="history")],
+        [
+            {
+                "id": "e",
+                "report_id": "e",
+                "ml_task": "regression",
+                "rmse_mean": 1.5,
+                "key": "e",
+            }
+        ],
+    )
+    markdown = render_journal(backend)
+    assert "| rmse 1.5 |" in markdown
+
+
 def test_headline_is_empty_when_no_metric_is_known():
     """A report without any known metric leaves the last result blank."""
     backend = _fake_backend(

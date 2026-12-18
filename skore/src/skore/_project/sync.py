@@ -172,12 +172,10 @@ def _experiment_wins(first: ExperimentRecord, second: ExperimentRecord) -> bool:
     return _later(first, second)
 
 
-def _write_experiment(destination: Project, winner: ExperimentRecord) -> None:
+def _write_experiment(
+    destination: Project, winner: ExperimentRecord, current: ExperimentRecord
+) -> None:
     """Store the winning experiment record on ``destination``."""
-    current = destination._experiment_record(winner["id"])
-    if current is None:
-        destination._create_experiment(winner)
-        return
     if _same_experiment_content(winner, current):
         return
     destination._put_experiment({**winner, "version": current["version"]})
@@ -204,20 +202,21 @@ def _sync_experiments(
         source_record = source_records[record_id]
         destination_record = destination_records[record_id]
         if _experiment_wins(source_record, destination_record):
-            _write_experiment(destination, source_record)
+            _write_experiment(destination, source_record, destination_record)
         elif bidirectional and _experiment_wins(destination_record, source_record):
-            _write_experiment(source, destination_record)
+            _write_experiment(source, destination_record, source_record)
 
 
 def _synchronize_journal(
     source: Project, destination: Project, *, bidirectional: bool
 ) -> None:
     """Copy journal records and experiment rows, skipping backends without them."""
-    if "mlflow" in (source.mode, destination.mode):
-        return
     if not (hasattr(source, "journal") and hasattr(destination, "journal")):
         return
-    _sync_journal_records(source, destination, bidirectional=bidirectional)
+    try:
+        _sync_journal_records(source, destination, bidirectional=bidirectional)
+    except NotImplementedError:
+        return
     _sync_experiments(source, destination, bidirectional=bidirectional)
 
 

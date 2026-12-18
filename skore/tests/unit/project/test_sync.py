@@ -141,21 +141,6 @@ def test_sync_experiments_bidirectionally_inserts_missing(tmp_path):
     )
 
 
-def test_write_experiment_creates_a_missing_row(tmp_path):
-    """The reconcile write inserts a winner row that is not on the target."""
-    from skore._project.sync import _write_experiment
-
-    source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
-    destination = Project(
-        name="sync-project", mode="local", workspace=tmp_path / "destination"
-    )
-    experiment = create_experiment(source, "exp", "A question?", status="backlog")
-
-    _write_experiment(destination, source._experiment_record(experiment.id))
-
-    assert destination._experiment_record(experiment.id)["name"] == "exp"
-
-
 def test_sync_modelling_decisions_bidirectional_destination_wins(tmp_path):
     """A newer destination decisions map is copied back to the source."""
     source = Project(name="sync-project", mode="local", workspace=tmp_path / "source")
@@ -196,7 +181,7 @@ def test_write_experiment_skips_identical_content(tmp_path):
     experiment = create_experiment(destination, "exp", "A question?", status="backlog")
     record = destination._experiment_record(experiment.id)
 
-    _write_experiment(destination, record)
+    _write_experiment(destination, record, record)
 
     assert destination._experiment_record(experiment.id)["version"] == record["version"]
 
@@ -249,18 +234,14 @@ def test_sync_experiment_equal_status_latest_wins(tmp_path):
     destination = Project(
         name="sync-project", mode="local", workspace=tmp_path / "destination"
     )
-    experiment = create_experiment(source, "exp", "A question?", status="backlog")
+    experiment = create_experiment(source, "exp", "A question?", status="aside")
     source.sync(destination)
 
-    # Advance the source row to running so it is more recent at the same point.
-    source._experiment_record(experiment.id)
-    source._update_experiment(
-        {**source._experiment_record(experiment.id), "status": "running"}
-    )
+    experiment.decide("discarded")
     source.sync(destination)
 
     stored = destination._experiment_record(experiment.id)
-    assert stored["status"] == "running"
+    assert stored["status"] == "discarded"
 
 
 def test_sync_is_stable_after_convergence(tmp_path):

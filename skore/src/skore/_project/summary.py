@@ -334,7 +334,7 @@ class Summary(ReprHTMLMixin):
                 sections.append(journal_markdown)
         frame = self.frame()
         if not frame.empty:
-            sections.append("# Reports")
+            sections.append("## Reports" if sections else "# Reports")
             sections.append(
                 self._frame_to_markdown(frame[self._markdown_columns(frame)])
             )

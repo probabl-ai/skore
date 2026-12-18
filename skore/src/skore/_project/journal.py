@@ -57,7 +57,8 @@ def _headline(metadata: dict[str, Any]) -> str:
             (
                 candidate
                 for candidate in ("rmse", "roc_auc", "log_loss")
-                if metadata.get(candidate) is not None
+                if metadata.get(f"{candidate}_mean") is not None
+                or metadata.get(candidate) is not None
             ),
             None,
         )
@@ -81,8 +82,8 @@ def _source_label(
     """Return the source label for an experiment row.
 
     Rows raised by a check are labelled ``audit:<report>:checks.<code>``, rows
-    that derive from another report or experiment ``design:<report>``, and rows
-    typed directly by a user ``user``.
+    that derive from another report ``design:<report>``, and rows typed directly
+    by a user ``user``.
     """
     source_id = record.get("source_id")
     if check_code := record.get("check_code"):
@@ -240,7 +241,7 @@ def _idea_row(record: ExperimentRecord, reports: dict[str, dict[str, Any]]) -> d
 
 
 def _markdown_goal(goal: str) -> str:
-    return f"## Goal\n\n{goal}"
+    return f"## Goal\n\n{goal}" if goal else ""
 
 
 def _markdown_context(context: str | None) -> str:
@@ -257,7 +258,7 @@ def _markdown_decisions(modelling_decisions: list[tuple[str, str]]) -> str:
         "|---|---|",
     ]
     lines.extend(
-        f"| {field} | {_cell(value)} |" for field, value in modelling_decisions
+        f"| {_cell(field)} | {_cell(value)} |" for field, value in modelling_decisions
     )
     return "\n".join(lines)
 
