@@ -12,7 +12,8 @@ from sklearn.linear_model import Ridge
 from sklearn.model_selection import train_test_split
 
 import skore
-from skore import CrossValidationReport, EstimatorReport, evaluate
+from skore import Check, CrossValidationReport, EstimatorReport, evaluate
+from skore._checks import _BUILTIN_CHECKS
 from skore._plugins.local import Project
 
 
@@ -177,6 +178,45 @@ def test_permutation_importances(tmp_path, regression_dummy):
     pd.testing.assert_frame_equal(
         fetched.inspection.permutation_importance().frame(), importances
     )
+
+
+class _CustomCheck(Check):
+    code = "TST001"
+    title = "Custom check"
+    report_types = ["estimator", "cross-validation"]
+    severity = "issue"
+
+    def check_function(self, report):
+        return None
+
+
+@pytest.mark.parametrize("report_name", ["regression_dummy", "cv_regression"])
+def test_put_get_keeps_checks_registry(tmp_path, request, report_name):
+    """Non-regression test for https://github.com/probabl-ai/skore/issues/2956."""
+    report = request.getfixturevalue(report_name)
+    original = list(report._checks_registry)
+    report.checks.remove("SKD001")
+    report.checks.add([_CustomCheck()])
+    try:
+        project = Project(name="checks", workspace=tmp_path)
+        project.put("checks", report)
+        fetched = project.get(str(report.id))
+        codes = [check.code for check in fetched._checks_registry]
+        assert codes == [check.code for check in report._checks_registry]
+        assert "SKD001" not in codes
+        assert "TST001" in codes
+    finally:
+        report._checks_registry = original
+
+
+def test_get_legacy_report_without_checks_registry(tmp_path, regression_dummy):
+    project = Project(name="legacy", workspace=tmp_path)
+    path = project.put("legacy", regression_dummy)
+    (path / "checks" / "registry.pickle").unlink(missing_ok=True)
+
+    fetched = project.get(str(regression_dummy.id))
+
+    assert fetched._checks_registry == list(_BUILTIN_CHECKS)
 
 
 def test_init_with_envar(monkeypatch, tmp_path):
