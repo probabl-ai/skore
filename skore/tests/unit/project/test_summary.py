@@ -577,3 +577,35 @@ class TestSummary:
 
         assert "No report found in the project" in html
         assert '<table class="summary-table">' not in html
+
+    def test_to_markdown_without_a_project(self):
+        frame = DataFrame(
+            {
+                "key": ["m"],
+                "date": ["2026-01-01"],
+                "learner": ["LinearRegression()"],
+                "dataset": ["abc"],
+                "ml_task": ["regression"],
+                "report_type": ["estimator"],
+                "rmse": [1.0],
+            }
+        )
+        frame.index = MultiIndex.from_arrays([RangeIndex(1), Index(["id1"], name="id")])
+
+        markdown = Summary(frame).to_markdown()
+
+        assert "# Reports" in markdown
+        assert "## Goal" not in markdown
+
+    def test_to_markdown_with_backend_without_journal(
+        self, estimator_report_regression
+    ):
+        summary = _summary_from_project(FakeProject(estimator_report_regression))
+
+        markdown = summary.to_markdown()
+
+        assert "# Reports" in markdown
+        assert "## Goal" not in markdown
+
+    def test_markdown_cell_handles_na(self):
+        assert Summary._markdown_cell(float("nan")) == ""
