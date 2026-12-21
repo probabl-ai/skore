@@ -292,6 +292,8 @@ def _write_checks(
     )
     with open(checks_dir / "_check_results_cache.json", "w", encoding="UTF-8") as f:
         json.dump(getattr(report, "_check_results_cache", {}), f)
+    with open(checks_dir / "registry.pickle", "wb") as f:
+        pickle.dump(list(report._checks_registry), f)
 
 
 def _write_report_contents(
@@ -404,7 +406,13 @@ def read_report(report_dir: Path | str) -> EstimatorReport | CrossValidationRepo
     check_results_cache = json.loads(
         (report_dir / "checks" / "_check_results_cache.json").read_text("UTF-8")
     )
+    checks_registry_file = report_dir / "checks" / "registry.pickle"
+    optional: dict[str, Any] = {}
+    if checks_registry_file.is_file():
+        with open(checks_registry_file, "rb") as f:
+            optional["checks_registry"] = pickle.load(f)
     if metadata["report_type"] == "cross-validation":
+        state["optional"] = optional
         sub_reports = []
         split_indices = []
         for p in sorted((report_dir / "reports").glob("split_*")):
@@ -430,7 +438,7 @@ def read_report(report_dir: Path | str) -> EstimatorReport | CrossValidationRepo
         state["metric_registry"] = pickle.load(f)
     with open(report_dir / "metrics" / "cache.pickle", "rb") as f:
         metrics_cache = pickle.load(f)
-    state["optional"] = {"cache": metrics_cache}
+    state["optional"] = {"cache": metrics_cache, **optional}
     for importances_dir in (report_dir / "inspection" / "permutation_importance").glob(
         "permutation_importance__*"
     ):

@@ -19,7 +19,8 @@ from sklearn.preprocessing import StandardScaler
 from sklearn.svm import SVC
 from sklearn.utils.validation import check_is_fitted
 
-from skore import EstimatorReport, evaluate
+from skore import Check, EstimatorReport, evaluate
+from skore._checks import _BUILTIN_CHECKS
 from skore._utils.repr.paginated_metrics import METRICS_HTML_PAGE_SIZE
 from skore._utils.skrub import SKRUB_X_KEY
 
@@ -609,6 +610,46 @@ def test_from_dict_bypasses_init_and_restores_state(
     restored.metrics.roc_auc()
     df = restored.metrics.summarize().frame(flat_index=False, verbose_name=True)
     assert "F1" in df.index.get_level_values("Metric").to_numpy()
+
+
+class _CustomCheck(Check):
+    code = "TST001"
+    title = "Custom check"
+    report_types = ["estimator"]
+    severity = "issue"
+
+    def check_function(self, report):
+        return None
+
+
+def test_from_dict_restores_checks_registry(
+    logistic_binary_classification_with_test,
+):
+    estimator, X_test, y_test = logistic_binary_classification_with_test
+    report = EstimatorReport(estimator, X_test=X_test, y_test=y_test, pos_label=1)
+    report.checks.remove("SKD001")
+    report.checks.add([_CustomCheck()])
+
+    restored = EstimatorReport.from_dict(report.to_dict())
+
+    codes = [check.code for check in restored._checks_registry]
+    assert codes == [check.code for check in report._checks_registry]
+    assert "SKD001" not in codes
+    assert "TST001" in codes
+
+
+def test_from_dict_without_checks_registry_uses_builtin_checks(
+    logistic_binary_classification_with_test,
+):
+    estimator, X_test, y_test = logistic_binary_classification_with_test
+    report = EstimatorReport(estimator, X_test=X_test, y_test=y_test, pos_label=1)
+    report.checks.remove("SKD001")
+    state = report.to_dict()
+    state["optional"].pop("checks_registry", None)
+
+    restored = EstimatorReport.from_dict(state)
+
+    assert restored._checks_registry == list(_BUILTIN_CHECKS)
 
 
 def test_new_report_id_is_uuid7(logistic_binary_classification_with_test):
