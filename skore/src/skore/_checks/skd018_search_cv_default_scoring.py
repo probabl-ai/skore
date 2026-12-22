@@ -44,12 +44,12 @@ class CheckSearchCVDefaultScoring(Check):
         if estimator.scoring is None:
             return (
                 f"{type(estimator).__name__} uses the default scoring "
-                "(`scoring=None`), which relies on the estimator's default `score` "
+                "(scoring=None), which relies on the estimator's default score "
                 "method (typically accuracy) to select hyperparameters. Accuracy "
                 "ignores predicted probabilities and can be misleading, especially "
                 "with imbalanced classes or asymmetric error costs. Consider passing "
-                "`scoring` explicitly using a proper scoring rule (e.g. "
-                "`'neg_log_loss'` or `'neg_brier_score'`), a ranking metric (e.g. "
-                "`'roc_auc'`), or a business-driven metric if one applies."
+                "scoring explicitly using a proper scoring rule (e.g. "
+                "'neg_log_loss' or 'neg_brier_score'), a ranking metric (e.g. "
+                "'roc_auc'), or a business-driven metric if one applies."
             )
         return None

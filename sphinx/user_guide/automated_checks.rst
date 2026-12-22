@@ -789,6 +789,6 @@ How to reduce the risk
     ordering candidates across thresholds matters,
   - or a **business-driven metric** (for example via
     :func:`~sklearn.metrics.make_scorer`) tailored to your domain's cost
-    structure;
-- separate probabilistic model selection from decision-threshold tuning (for
-  example with :class:`~sklearn.model_selection.TunedThresholdClassifierCV`).
+    structure.
+
+Check out the :ref:`example for this check <example_skd018_search_cv_default_scoring>`.

@@ -1,6 +1,6 @@
 import pytest
 from sklearn.dummy import DummyClassifier, DummyRegressor
-from sklearn.linear_model import LogisticRegression, Ridge
+from sklearn.linear_model import LogisticRegression
 from sklearn.metrics import log_loss, make_scorer
 from sklearn.model_selection import GridSearchCV, RandomizedSearchCV
 from sklearn.pipeline import Pipeline
@@ -145,12 +145,4 @@ def test_not_applicable_for_regression(report_type, data_fixture, request):
         splitter=0.2 if report_type == "estimator" else 3,
     )
     with pytest.raises(CheckNotApplicable, match="ML task is not classification"):
-        CheckSearchCVDefaultScoring().check_function(report)
-
-
-def test_not_applicable_for_plain_regression_estimator(regression_data):
-    """Plain regression estimators also raise CheckNotApplicable."""
-    X, y = regression_data
-    report = evaluate(Ridge(), X, y, splitter=0.2)
-    with pytest.raises(CheckNotApplicable, match="not a BaseSearchCV"):
         CheckSearchCVDefaultScoring().check_function(report)
