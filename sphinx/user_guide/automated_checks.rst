@@ -748,3 +748,47 @@ How to reduce the risk
   - or remove duplicates and use sample weights to account for the repeated rows.
 
 Check out the :ref:`example for this check <example_skd017_train_test_duplicates>`.
+
+.. _skd018-search-cv-default-scoring:
+
+SKD018 - Default scoring in hyperparameter search
+-------------------------------------------------
+
+How it is detected
+^^^^^^^^^^^^^^^^^^
+
+The check runs only on classification tasks when the report's estimator is a
+fitted :class:`~sklearn.model_selection.BaseSearchCV` object (e.g.
+:class:`~sklearn.model_selection.GridSearchCV` or
+:class:`~sklearn.model_selection.RandomizedSearchCV`).
+
+`skore` flags an issue when ``scoring=None``, meaning the search fell back to
+the estimator's default ``score`` method (accuracy for standard scikit-learn
+classifiers) to rank and select hyperparameters. Regression tasks are excluded
+because the default :math:`R^2` score and root mean squared error (RMSE) induce
+the same candidate ranking on fixed validation splits.
+
+Why it matters
+^^^^^^^^^^^^^^
+
+Accuracy is not a proper scoring rule: it depends only on hard class predictions
+at a fixed decision threshold (typically 0.5) and ignores probability
+calibration and ranking quality. Selecting hyperparameters by accuracy can pick
+poorly calibrated or uninformative models—especially under class imbalance or
+asymmetric misclassification costs—where candidates with nearly identical
+accuracy can have markedly different log-loss, Brier score, or ROC AUC.
+
+How to reduce the risk
+^^^^^^^^^^^^^^^^^^^^^^
+
+- set ``scoring`` explicitly on the search object using:
+
+  - a **proper scoring rule** such as ``"neg_log_loss"`` or
+    ``"neg_brier_score"`` when predicted probabilities matter,
+  - a **ranking metric** such as ``"roc_auc"`` or ``"average_precision"`` when
+    ordering candidates across thresholds matters,
+  - or a **business-driven metric** (for example via
+    :func:`~sklearn.metrics.make_scorer`) tailored to your domain's cost
+    structure.
+
+Check out the :ref:`example for this check <example_skd018_search_cv_default_scoring>`.
