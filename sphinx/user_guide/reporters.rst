@@ -56,7 +56,7 @@ Passing extra arguments to estimator fit
 
 When an estimator's ``fit`` method requires additional keyword arguments (for example,
 custom training hyperparameters such as ``epochs`` or training options), use
-:mod:`skrub` to bind the arguments via :meth:`~skrub.DataOp.skb.apply` and create a
+``skrub`` to bind the arguments via :meth:`~skrub.DataOp.skb.apply` and create a
 learner with :meth:`~skrub.DataOp.skb.make_learner` that can be evaluated directly
 with :func:`~skore.evaluate`.
 

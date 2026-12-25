@@ -1,3 +1,5 @@
+.. currentmodule:: skore
+
 .. list-table::
    :widths: 30 70
    {% for class_info in classes %}

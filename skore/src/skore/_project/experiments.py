@@ -281,7 +281,7 @@ class Experiment:
         """Move a backlog experiment to ``running``.
 
         A second start, including one whose handle already says ``running``,
-        raises :class:`JournalConflictError`.
+        raises ``JournalConflictError``.
 
         Returns
         -------

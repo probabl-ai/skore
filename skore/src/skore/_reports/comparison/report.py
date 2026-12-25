@@ -363,7 +363,7 @@ class ComparisonReport(_BaseReport, DirNamesMixin):
         ----------
         report_key : str
             The key associated with the estimator to create a report for, as stored in
-            the :attr:`reports_` attribute of the :class:`~skore.ComparisonReport`.
+            the ``reports_`` attribute of the :class:`~skore.ComparisonReport`.
             List the available keys with `reports_.keys()`.
 
         X_test : {array-like, sparse matrix} of shape (n_samples, n_features) or None

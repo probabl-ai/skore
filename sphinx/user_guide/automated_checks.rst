@@ -24,7 +24,8 @@ Checks can be muted per call with the `ignore` parameter of :meth:`~skore.Estima
 
     report.checks.summarize(ignore=["SKD001"])
 
-You can also set a global ignore list with :attr:`~skore.configuration.ignore_checks`:
+You can also set a global ignore list with the ``ignore_checks`` option of
+:obj:`~skore.configuration`:
 
 .. code-block:: python
 
@@ -626,7 +627,7 @@ SKD014 - Hyperparameters at search edge
 How it is detected
 ^^^^^^^^^^^^^^^^^^
 The check runs only when the report's estimator is a fitted
-:class:`~sklearn.model_selection.BaseSearchCV` object (e.g.
+``BaseSearchCV`` object (e.g.
 :class:`~sklearn.model_selection.GridSearchCV` or
 :class:`~sklearn.model_selection.RandomizedSearchCV`).
 
@@ -660,7 +661,7 @@ SKD015 - Hyperparameters worth tuning
 How it is detected
 ^^^^^^^^^^^^^^^^^^
 The check runs only when the report's estimator is a fitted
-:class:`~sklearn.model_selection.BaseSearchCV` object. The searched parameters
+``BaseSearchCV`` object. The searched parameters
 are compared to a curated table of hyperparameters considered most impactful in
 the tuning literature (Probst, Boulesteix & Bischl 2019; van Rijn & Hutter 2018).
 

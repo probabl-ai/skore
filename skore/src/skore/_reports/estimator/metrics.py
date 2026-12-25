@@ -248,7 +248,7 @@ class _MetricsAccessor(BaseMetricsAccessor[EstimatorReport], DirNamesMixin):
         position: Literal["first", "last"] = "first",
         **kwargs: Any,
     ) -> None:
-        """Add a custom metric to :meth:`summarize`.
+        """Add a custom metric to :func:`~EstimatorReport.metrics.summarize`.
 
         Parameters
         ----------
@@ -262,7 +262,8 @@ class _MetricsAccessor(BaseMetricsAccessor[EstimatorReport], DirNamesMixin):
             - If a callable, it must have the signature
               ``(estimator, X, y_true, **kw) -> float``. It may also return a ``dict``
               mapping class labels to floats (e.g. ``{0: 0.9, 1: 0.85}``), in which case
-              :meth:`summarize` will show one row per class label under the metric name.
+              :func:`~EstimatorReport.metrics.summarize` will show one row per class
+              label under the metric name.
               If your metric has the form ``(y_true, y_pred, **kw) -> float``, see
               :func:`sklearn.metrics.make_scorer` to convert it to a scorer.
 
@@ -278,7 +279,8 @@ class _MetricsAccessor(BaseMetricsAccessor[EstimatorReport], DirNamesMixin):
             Whether higher values are better (only for callables).
 
         position : {"first", "last"}, default="first"
-            Where to place the metric in default :meth:`summarize` ordering.
+            Where to place the metric in default
+            :func:`~EstimatorReport.metrics.summarize` ordering.
             ``"first"`` inserts at the front; repeated ``"first"`` adds stack
             newest-first. ``"last"`` appends at the end.
 

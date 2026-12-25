@@ -60,7 +60,7 @@ report = evaluate(estimator, X, y, splitter=0.2)
 # ------------------------------------------------------------
 #
 # The **data** accessor provides dataset summaries. Its ``summarize()`` method
-# returns a :class:`~skore._sklearn._plot.data.table_report.TableReportDisplay`.
+# returns a :class:`~skore.TableReportDisplay`.
 data_display = report.data.summarize()
 data_display.help()
 

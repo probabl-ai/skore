@@ -63,6 +63,14 @@ accessor_summary_classes = [
 # documents.
 default_role = "literal"
 
+# Warn about every cross-reference whose target cannot be found, so that broken
+# links fail the docs build (it runs with `--fail-on-warning`) locally and in CI.
+nitpicky = True
+# The accessors (`report.metrics`, `report.data`, ...) are annotated with private
+# classes that are deliberately not documented; their public methods are documented
+# through the report classes instead.
+nitpick_ignore_regex = [("py:class", r"skore\..*\._\w+Accessor")]
+
 # Produce `plot::` directives for examples that contain `import matplotlib` or
 # `from matplotlib import`.
 numpydoc_use_plots = True
@@ -150,6 +158,7 @@ intersphinx_mapping = {
     "scipy": ("https://docs.scipy.org/doc/scipy", None),
     "matplotlib": ("https://matplotlib.org/stable", None),
     "sklearn": ("https://scikit-learn.org/stable/", None),
+    "joblib": ("https://joblib.readthedocs.io/en/stable/", None),
     "skrub": ("https://skrub-data.org/stable/", None),
     "pandas": ("http://pandas.pydata.org/docs/", None),
     "polars": ("https://docs.pola.rs/py-polars/html", None),
