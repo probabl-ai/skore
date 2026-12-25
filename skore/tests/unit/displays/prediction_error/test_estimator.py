@@ -1,6 +1,8 @@
 import matplotlib as mpl
+import numpy as np
 import pandas as pd
 import pytest
+from sklearn.linear_model import LinearRegression
 
 from skore import EstimatorReport
 from skore._utils.testing import check_cache_unchanged
@@ -139,6 +141,25 @@ def test_wrong_subsample(params, err_msg, estimator_reports_regression):
     report = estimator_reports_regression[0]
     with pytest.raises(ValueError, match=err_msg):
         report.metrics.prediction_error(**params)
+
+
+@pytest.mark.parametrize("subsample", [99, 0.99])
+def test_subsample_without_replacement(subsample):
+    """Check that no sample is drawn more than once when subsampling."""
+    X = np.arange(200, dtype=float).reshape(-1, 1)
+    y = np.arange(200, dtype=float)
+    report = EstimatorReport(
+        LinearRegression(),
+        X_train=X[:100],
+        y_train=y[:100],
+        X_test=X[100:],
+        y_test=y[100:],
+    )
+
+    frame = report.metrics.prediction_error(subsample=subsample, seed=0).frame()
+
+    assert len(frame) == 99
+    assert frame["y_true"].is_unique
 
 
 def test_pass_kind_to_plot(estimator_reports_regression):
