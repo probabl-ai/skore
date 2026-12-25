@@ -88,8 +88,8 @@ estimator = tabular_pipeline("classifier")
 estimator
 
 # %%
-# Introducing the :class:`EstimatorReport`
-# ========================================
+# Introducing the :class:`~skore.EstimatorReport`
+# ===============================================
 #
 # Let's gather some insights from our predictive model.
 # We can use :func:`skore.evaluate` for this: the function will perform a train-test

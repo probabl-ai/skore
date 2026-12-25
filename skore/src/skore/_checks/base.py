@@ -285,9 +285,9 @@ class Check(Protocol):
     """Protocol for defining checks.
 
     Each check wraps a callable that inspects a report. If the callable returns a
-    non-empty string, that text is recorded as a finding under :attr:`code` with the
-    given :attr:`title` and :attr:`severity`. Checks are scoped to report types via
-    :attr:`report_type` so they only run on matching reports.
+    non-empty string, that text is recorded as a finding under ``code`` with the
+    given ``title`` and ``severity``. Checks are scoped to report types via
+    ``report_type`` so they only run on matching reports.
 
     Attributes
     ----------

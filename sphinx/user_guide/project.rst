@@ -96,7 +96,7 @@ decisions. Read all three records at once with :meth:`Project.journal`.
 
 Every record carries a ``version``. A write names the version it is based on,
 so two concurrent writes cannot silently overwrite each other. A write based on
-a stale version raises :class:`~skore._exceptions.JournalConflictError`. Read
+a stale version raises ``JournalConflictError``. Read
 the record again and retry with its new version.
 
 .. code-block:: python
