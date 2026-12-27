@@ -9,7 +9,7 @@ import pytest
 from sklearn.datasets import make_regression
 from sklearn.linear_model import Ridge
 
-from skore import Project, evaluate
+from skore import Check, Project, evaluate
 from skore._exceptions import JournalConflictError
 from skore._project import experiments
 from skore.agent import create_experiment
@@ -430,3 +430,133 @@ def test_failed_write_removes_the_temporary_file(tmp_path, monkeypatch):
     with pytest.raises(OSError):
         experiment.update_notes("next")
     assert project.experiments.get(experiment.id).notes is None
+
+
+class _FastCustomCheck(Check):
+    code = "CST001"
+    title = "Custom fast check"
+    report_types = ["estimator"]
+    docs_url = "cst001"
+    slow = False
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def check_function(self, report) -> str | None:
+        self.calls += 1
+        return "Custom fast finding."
+
+
+class _SlowCustomCheck(Check):
+    code = "CST002"
+    title = "Custom slow check"
+    report_types = ["estimator"]
+    docs_url = "cst002"
+    slow = True
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    def check_function(self, report) -> str | None:
+        self.calls += 1
+        return "Custom slow finding."
+
+
+class _FailingCheck(Check):
+    code = "CSTERR"
+    title = "Failing custom check"
+    report_types = ["estimator"]
+    docs_url = "csterr"
+
+    def check_function(self, report) -> str | None:
+        raise RuntimeError("check boom")
+
+
+def test_run_executes_slow_checks_when_requested(tmp_path):
+    """run(run_checks=True) executes slow checks before storing the report."""
+    project = _project(tmp_path)
+    X, y = _data()
+
+    default_exp = create_experiment(project, "default-run", "q1", status="backlog")
+    default_report = default_exp.run(Ridge(random_state=0), X, y)
+    assert getattr(default_report, "_check_results_cache", {}) == {}
+
+    checked_exp = create_experiment(project, "checked-run", "q2", status="backlog")
+    checked_report = checked_exp.run(Ridge(random_state=0), X, y, run_checks=True)
+
+    slow_codes = {
+        check.code
+        for check in checked_report._checks_registry
+        if check.slow and checked_report._report_type in check.report_types
+    }
+    assert slow_codes
+    assert slow_codes <= set(checked_report._check_results_cache)
+
+    loaded = project.get(checked_exp.id)
+    assert slow_codes <= set(loaded._check_results_cache)
+
+
+def test_run_registers_and_runs_custom_checks(tmp_path):
+    """run(checks=...) registers custom checks and runs them according to run_checks."""
+    project = _project(tmp_path)
+    X, y = _data()
+
+    fast_check = _FastCustomCheck()
+    slow_check = _SlowCustomCheck()
+    exp_fast = create_experiment(project, "custom-fast", "q1", status="backlog")
+    report_fast = exp_fast.run(
+        Ridge(random_state=0),
+        X,
+        y,
+        checks=[fast_check, slow_check],
+    )
+    assert fast_check.calls == 1
+    assert slow_check.calls == 0
+    assert "CST001" in report_fast._check_results_cache
+    assert report_fast._check_results_cache["CST001"]["explanation"] == (
+        "Custom fast finding."
+    )
+    assert "CST002" not in report_fast._check_results_cache
+
+    loaded_fast = project.get(exp_fast.id)
+    assert "CST001" in loaded_fast._check_results_cache
+
+    fast_check_all = _FastCustomCheck()
+    slow_check_all = _SlowCustomCheck()
+    exp_all = create_experiment(project, "custom-all", "q2", status="backlog")
+    report_all = exp_all.run(
+        Ridge(random_state=0),
+        X,
+        y,
+        checks=[fast_check_all, slow_check_all],
+        run_checks=True,
+    )
+    assert fast_check_all.calls == 1
+    assert slow_check_all.calls == 1
+    assert "CST001" in report_all._check_results_cache
+    assert "CST002" in report_all._check_results_cache
+    assert report_all._check_results_cache["CST002"]["explanation"] == (
+        "Custom slow finding."
+    )
+
+    loaded_all = project.get(exp_all.id)
+    assert "CST001" in loaded_all._check_results_cache
+    assert "CST002" in loaded_all._check_results_cache
+
+
+def test_run_releases_backlog_experiment_when_checks_fail(tmp_path):
+    """Invalid or failing checks release a backlog experiment and store no report."""
+    project = _project(tmp_path)
+    X, y = _data()
+
+    bad_check_exp = create_experiment(project, "bad-check", "q1", status="backlog")
+    with pytest.raises(TypeError, match="not a subclass of Check"):
+        bad_check_exp.run(Ridge(random_state=0), X, y, checks=["not-a-check"])
+    assert project.experiments.get(bad_check_exp.id).status == "backlog"
+    assert project.summarize().frame().empty
+
+    failing_exp = create_experiment(project, "failing-check", "q2", status="backlog")
+    with pytest.raises(RuntimeError, match="check boom"):
+        failing_exp.run(Ridge(random_state=0), X, y, checks=[_FailingCheck()])
+    assert project.experiments.get(failing_exp.id).status == "backlog"
+    assert project.summarize().frame().empty

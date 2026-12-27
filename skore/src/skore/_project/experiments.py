@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Any, Literal, TypedDict, cast, get_args
 
@@ -11,6 +12,7 @@ from skore import CrossValidationReport, EstimatorReport, evaluate
 from skore._exceptions import JournalConflictError
 
 if TYPE_CHECKING:
+    from skore._checks.base import Check
     from skore._project.project import Project
 
 ExperimentStatus = Literal[
@@ -342,14 +344,18 @@ class Experiment:
         estimator: Any,
         X: Any = None,
         y: Any = None,
+        *,
+        checks: Sequence[Check] | None = None,
+        run_checks: bool = False,
         **evaluate_kwargs: Any,
     ) -> EstimatorReport | CrossValidationReport:
         """Evaluate ``estimator`` and store the report under this experiment's id.
 
         From the backlog, the record is moved to ``running`` first. A failure of
-        evaluation or storage then moves that record back to the backlog. A
-        record that was already running stays running when evaluation or
-        storage fails. On success the record moves to ``history``.
+        evaluation, check execution, or storage then moves that record back to
+        the backlog. A record that was already running stays running when
+        evaluation, check execution, or storage fails. On success the record
+        moves to ``history``.
 
         Parameters
         ----------
@@ -359,6 +365,15 @@ class Experiment:
             The data to evaluate on.
         y : array-like, default=None
             The target.
+        checks : sequence of Check or None, default=None
+            Custom checks registered on the report via
+            :meth:`~skore.EstimatorReport.checks.add` before checks are
+            executed and the report is stored. When provided without
+            ``run_checks=True``, fast checks are executed before storage.
+        run_checks : bool, default=False
+            When ``True``, run all applicable checks (including slow checks) via
+            ``report.checks.summarize(fast_mode=False)`` before storing the
+            report so their results are persisted with the report.
         **evaluate_kwargs : dict
             Extra keyword arguments passed to :func:`~skore.evaluate`.
 
@@ -382,6 +397,10 @@ class Experiment:
             report = evaluate(estimator, X, y, **evaluate_kwargs)
             if not isinstance(report, EstimatorReport | CrossValidationReport):
                 raise TypeError("run() stores an estimator or cross-validation report.")
+            if checks is not None:
+                report.checks.add(list(checks))
+            if run_checks or checks is not None:
+                report.checks.summarize(fast_mode=not run_checks)
             report._metadata["id"] = current.id
             current._project.put(current.name, report)
         except Exception:
