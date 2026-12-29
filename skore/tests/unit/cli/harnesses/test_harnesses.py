@@ -232,9 +232,11 @@ def test_opencode_writes_session_plugin(tmp_path):
     AGENTS["opencode"].configure(_ctx(tmp_path))
     plugin = tmp_path / ".opencode" / "plugins" / "skore-session.js"
     source = plugin.read_text()
-    assert "chat.headers" in source
+    assert "export default" in source
+    assert 'id: "skore-session"' in source
+    assert 'ctx.session.hook("http.request"' in source
     assert "X-Skore-Session-Id" in source
-    assert "sessionID" in source
+    assert "event.sessionID" in source
     ignored = (tmp_path / ".gitignore").read_text().splitlines()
     assert ".opencode/plugins/skore-session.js" in ignored
 

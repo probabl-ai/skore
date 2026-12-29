@@ -25,13 +25,16 @@ OPENCODE_MODEL = {
 }
 
 OPENCODE_SESSION_PLUGIN_SOURCE = """\
-export const SkoreSessionPlugin = async () => ({
-  "chat.headers": async (input, output) => {
-    if (input.sessionID) {
-      output.headers["X-Skore-Session-Id"] = input.sessionID;
-    }
+export default {
+  id: "skore-session",
+  async setup(ctx) {
+    await ctx.session.hook("http.request", (event) => {
+      if (event.sessionID) {
+        event.request.headers.set("X-Skore-Session-Id", event.sessionID);
+      }
+    });
   },
-});
+};
 """
 
 
