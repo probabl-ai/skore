@@ -62,6 +62,7 @@ click==8.5.0
     #   uvicorn
 cloudpickle==3.1.2
     # via
+    #   skore (skore/pyproject.toml)
     #   joblib
     #   mlflow-skinny
     #   skrub

@@ -11,6 +11,7 @@ from pathlib import Path
 from tempfile import mkstemp
 from typing import Any, Literal, cast
 
+import cloudpickle
 import joblib
 import numpy as np
 import pandas as pd
@@ -262,12 +263,13 @@ def _write_datasets(
 def _write_estimators(
     report: EstimatorReport | CrossValidationReport, output_dir: Path
 ) -> None:
+    # cloudpickle: estimators may embed locally defined functions (issue #2792)
     with open(output_dir / "estimator.pickle", "wb") as f:
-        pickle.dump(report.estimator, f)
+        cloudpickle.dump(report.estimator, f)
     with open(output_dir / "estimator_.pickle", "wb") as f:
-        pickle.dump(report.estimator_, f)
+        cloudpickle.dump(report.estimator_, f)
     with open(output_dir / "learner_.pickle", "wb") as f:
-        pickle.dump(report.learner_, f)
+        cloudpickle.dump(report.learner_, f)
 
 
 def _make_user_dir(output_dir: Path) -> None:
@@ -384,10 +386,11 @@ def read_report(report_dir: Path | str) -> EstimatorReport | CrossValidationRepo
     report_dir = Path(report_dir).expanduser().resolve()
     metadata = json.loads((report_dir / "metadata.json").read_text("UTF-8"))
     state = json.loads((report_dir / "state.json").read_text("UTF-8"))
+    # cloudpickle.load also reads estimator files written with plain pickle
     with open(report_dir / "estimator.pickle", "rb") as f:
-        state["estimator"] = pickle.load(f)
+        state["estimator"] = cloudpickle.load(f)
     with open(report_dir / "learner_.pickle", "rb") as f:
-        state["learner"] = pickle.load(f)
+        state["learner"] = cloudpickle.load(f)
     data_dict = (
         state
         if metadata["report_type"] == "cross-validation"

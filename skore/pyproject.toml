@@ -28,6 +28,7 @@ classifiers = [
 ]
 dependencies = [
   "click",
+  "cloudpickle",
   "filelock",
   "jinja2",
   "joblib>=1.4",
@@ -261,6 +262,7 @@ warn_unused_ignores = true
 [[tool.mypy.overrides]]
 ignore_missing_imports = true
 module = [
+  "cloudpickle.*",
   "jinja2.*",
   "joblib.*",
   "js.*",
