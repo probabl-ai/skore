@@ -1,9 +1,9 @@
-from io import BytesIO
 from itertools import chain, repeat
 
+import cloudpickle
 import polars as pl
 import skrub
-from joblib import dump, hash
+from joblib import hash
 from numpy import array, column_stack
 from pandas import DataFrame
 from pydantic import ValidationError
@@ -91,9 +91,7 @@ def serialize(object: EstimatorReport | CrossValidationReport) -> tuple[bytes, s
         del report._check_results_cache
 
     try:
-        with BytesIO() as stream:
-            dump(object, stream)
-            pickle_bytes = stream.getvalue()
+        pickle_bytes = cloudpickle.dumps(object)
     finally:
         for report, cache in reports_with_cache:
             report._cache = cache

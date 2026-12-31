@@ -2,10 +2,9 @@
 
 from collections.abc import Generator
 from contextlib import contextmanager
-from io import BytesIO
 from typing import Literal
 
-from joblib import dump
+import cloudpickle
 from pydantic import Field
 
 from skore import CrossValidationReport, EstimatorReport
@@ -16,7 +15,7 @@ Report = EstimatorReport | CrossValidationReport
 
 class Pickle(Artifact):
     """
-    Payload used to associate the pickled report with the report, using ``joblib``.
+    Payload used to associate the pickled report with the report, using ``cloudpickle``.
 
     Attributes
     ----------
@@ -48,6 +47,10 @@ class Pickle(Artifact):
         -----
         The report is pickled without its prediction/display cache and without its
         checks-results cache, to avoid salting the checksum.
+
+        ``cloudpickle`` is used so estimators embedding locally defined functions
+        serialize (issue #2792); the stream stays loadable by ``joblib``, which
+        the hub project ``get`` uses for previously stored reports as well.
         """
         reports = [self.report] + getattr(self.report, "reports_", [])
         reports_with_cache = [
@@ -63,12 +66,7 @@ class Pickle(Artifact):
             del report._check_results_cache
 
         try:
-            with BytesIO() as stream:
-                dump(self.report, stream)
-
-                pickle_bytes = stream.getvalue()
-
-            yield pickle_bytes
+            yield cloudpickle.dumps(self.report)
         finally:
             for report, cache in reports_with_cache:
                 report._cache = cache
