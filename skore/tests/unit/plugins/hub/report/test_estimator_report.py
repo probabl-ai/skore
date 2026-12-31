@@ -1,9 +1,14 @@
+from io import BytesIO
+
+import joblib
+import numpy as np
+import skrub
 from joblib import hash
 from pydantic import ValidationError
 from pytest import approx, fixture, mark, raises
 from sklearn.datasets import make_classification, make_regression
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.metrics import make_scorer, precision_score, r2_score
 
 from skore import CrossValidationReport, EstimatorReport, evaluate
@@ -24,6 +29,7 @@ from skore._plugins.hub.artifact.media import (
     TableReportTest,
     TableReportTrain,
 )
+from skore._plugins.hub.artifact.pickle import Pickle
 from skore._plugins.hub.artifact.serializer import Serializer
 from skore._plugins.hub.metric import Metric
 from skore._plugins.hub.report import EstimatorReportPayload
@@ -39,9 +45,7 @@ def unique(iterable):
 
 
 def serialize(object: EstimatorReport | CrossValidationReport) -> tuple[bytes, str]:
-    import io
-
-    import joblib
+    import cloudpickle
 
     reports = [object] + getattr(object, "reports_", [])
     reports_with_cache = [
@@ -57,9 +61,7 @@ def serialize(object: EstimatorReport | CrossValidationReport) -> tuple[bytes, s
         del report._check_results_cache
 
     try:
-        with io.BytesIO() as stream:
-            joblib.dump(object, stream)
-            pickle_bytes = stream.getvalue()
+        pickle_bytes = cloudpickle.dumps(object)
     finally:
         for report, cache in reports_with_cache:
             report._cache = cache
@@ -108,6 +110,34 @@ class TestEstimatorReportPayload:
             "content": pickle,
             "content_type": "application/octet-stream",
         }
+
+    def test_pickle_with_dynamic_function(self, project):
+        """A report whose estimator uses a locally defined function pickles.
+
+        Regression test for https://github.com/probabl-ai/skore/issues/2792.
+        The uploaded bytes must remain loadable through ``joblib.load``,
+        which is what the hub project ``get`` uses.
+        """
+        data, target = make_classification(n_samples=100, random_state=0)
+        X = skrub.var("X", data)
+        y = skrub.var("y", target).skb.mark_as_y()
+
+        def augment_with_squares(X):
+            return np.hstack([X, X**2])
+
+        features = X.skb.apply_func(augment_with_squares).skb.mark_as_X()
+        pred = features.skb.apply(LogisticRegression(), y=y)
+        report = CrossValidationReport(pred, splitter=2, pos_label=1)
+
+        with Pickle(project=project, report=report).content_to_upload() as content:
+            restored = joblib.load(BytesIO(content))
+
+        for pred, expected in zip(
+            restored.get_predictions(data_source="test"),
+            report.get_predictions(data_source="test"),
+            strict=True,
+        ):
+            np.testing.assert_array_equal(pred, expected)
 
     @mark.respx()
     def test_environment(self, project, payload, upload_mock, monkeypatch):

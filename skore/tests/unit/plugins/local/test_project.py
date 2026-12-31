@@ -1,6 +1,8 @@
+import pickle
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import pytest
 import skrub
@@ -8,7 +10,7 @@ from pytest import fixture
 from sklearn.datasets import make_classification, make_regression
 from sklearn.dummy import DummyRegressor
 from sklearn.ensemble import RandomForestClassifier
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import LogisticRegression, Ridge
 from sklearn.model_selection import train_test_split
 
 import skore
@@ -147,6 +149,55 @@ def test_put_get_prefit_report(tmp_path, estimator_type):
 
     assert fetched.X_train is None
     assert fetched.metrics.accuracy() == report.metrics.accuracy()
+
+
+def test_put_get_data_op_with_dynamic_function(tmp_path):
+    """A DataOp built from a locally defined function survives a round-trip.
+
+    Regression test for https://github.com/probabl-ai/skore/issues/2792: the
+    function is local to this test, so plain ``pickle`` cannot serialize it
+    by reference.
+    """
+    data, target = make_classification(n_samples=100, random_state=0)
+    X = skrub.var("X", data)
+    y = skrub.var("y", target).skb.mark_as_y()
+
+    def augment_with_squares(X):
+        return np.hstack([X, X**2])
+
+    features = X.skb.apply_func(augment_with_squares).skb.mark_as_X()
+    pred = features.skb.apply(LogisticRegression(), y=y)
+    report = CrossValidationReport(pred, splitter=2, pos_label=1)
+
+    project = Project(name="dynamic", workspace=tmp_path)
+    project.put("dynamic", report)
+
+    fetched = project.get(str(report.id))
+    for pred, expected in zip(
+        fetched.get_predictions(data_source="test"),
+        report.get_predictions(data_source="test"),
+        strict=True,
+    ):
+        np.testing.assert_array_equal(pred, expected)
+
+
+def test_get_reads_legacy_std_pickle_estimator_files(tmp_path, regression):
+    """Reports stored before estimator files used cloudpickle still load."""
+    project = Project(name="legacy", workspace=tmp_path)
+    project.put("ridge", regression)
+
+    report_dir = next(
+        path
+        for path in (project.path / "reports").iterdir()
+        if path.is_dir() and f"__id_{regression.id}__" in path.name
+    )
+    with open(report_dir / "estimator.pickle", "wb") as f:
+        pickle.dump(regression.estimator, f)
+    with open(report_dir / "learner_.pickle", "wb") as f:
+        pickle.dump(regression.learner_, f)
+
+    fetched = project.get(str(regression.id))
+    assert fetched.metrics.r2() == regression.metrics.r2()
 
 
 def test_get_uses_last_summary_entry_for_duplicate_id(tmp_path, monkeypatch):
