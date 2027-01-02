@@ -141,6 +141,16 @@ def test_wrong_subsample(params, err_msg, estimator_reports_regression):
         report.metrics.prediction_error(**params)
 
 
+@pytest.mark.parametrize("subsample", [19, 0.95])
+def test_subsample_without_replacement(subsample, estimator_reports_regression):
+    """Check that no sample is drawn more than once when subsampling."""
+    report = estimator_reports_regression[0]
+    frame = report.metrics.prediction_error(subsample=subsample, seed=0).frame()
+
+    assert len(frame) == 19
+    assert frame["y_true"].is_unique
+
+
 def test_pass_kind_to_plot(estimator_reports_regression):
     """Check that we raise an error when passing an invalid `kind` to plot."""
     report = estimator_reports_regression[0]

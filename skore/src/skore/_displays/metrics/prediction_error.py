@@ -539,7 +539,7 @@ class PredictionErrorDisplay(DisplayMixin):
             subsample_ = int(n_samples * subsample)
 
         if subsample_ < n_samples:
-            indices = rng.choice(np.arange(n_samples), size=subsample_)
+            indices = rng.choice(np.arange(n_samples), size=subsample_, replace=False)
             y_true_sample = check_array(
                 _safe_indexing(y_true, indices, axis=0), ensure_2d=False
             )
